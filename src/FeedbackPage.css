@@ -369,6 +369,8 @@
   border-radius: var(--radius-sm);
 }
 .fbp-type-bug     { background: var(--fault); color: var(--on-strong); }
+/* White on the dark theme's fault red is 3.9:1; ink on it is 4.9:1. Light keeps white (5.2:1). */
+:root:not([data-theme="light"]) .fbp-type-bug { color: var(--bg); }
 .fbp-type-idea    { background: var(--hr-outreach); color: var(--bg); }
 .fbp-type-general { background: var(--surface-2); color: var(--steel); border: 1px solid var(--border-strong); }
 

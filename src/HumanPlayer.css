@@ -63,7 +63,7 @@
 .hp-panel .ba-num-box, .hp-panel .ba-field input, .hp-panel .ba-field select, .hp-panel .ba-seg-opts button:not([aria-pressed="true"]) { background: var(--bg); }
 .hp-drill-help { margin: 0.2rem 0 0.4rem; }
 .hp-live-setup { display: grid; gap: 0.5rem; padding: 0.75rem; border: 1px solid var(--gold-dim); border-radius: var(--radius); background: var(--gold-a08); }
-.hp-live-setup .ba-muted { margin: 0; }
+.hp-live-setup .ba-muted { margin: 0; color: var(--steel); } /* muted on the gold tint is 4.05:1 */
 .hp-go { min-height: 56px; font-size: 1.1rem; letter-spacing: 0.08em; text-transform: uppercase; }
 .hp-save { min-height: 52px; }
 .hp-result-note { margin: 0.4rem 0; padding: 0.5rem 0.7rem; border-left: 3px solid var(--gold); background: var(--gold-a08); color: var(--text); font-size: 0.9rem; }
