@@ -22,7 +22,7 @@
 
   --text:          #E5E7EB;  /* primary text               */
   --steel:         #8A9099;  /* secondary text (steel)     */
-  --muted:         #5A6068;  /* muted text                 */
+  --muted:         #7F858E;  /* muted text: 4.5:1 on every surface (was #5A6068, 2.7 to 3.1) */
 
   /* Techmen Gold, as published by the team brand. NOT a generic web metallic
      gold: the previous #D4AF37 was one, and it is not a team brand color.
@@ -109,7 +109,7 @@
 
   --text:          #0A0B0D;
   --steel:         #4A5059;
-  --muted:         #6B717A;
+  --muted:         #5F656E;
 
   --gold:          #0A0B0D;  /* accent-text: ink, never gold text on white */
   --gold-bright:   #0A0B0D;

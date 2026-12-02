@@ -754,7 +754,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
               </button>
 
               {!isCollapsed && (
-                <ul className="jobs-rows">
+                <ul className="jobs-rows" role="none">
                   {rows.map(t => {
                     const ds        = displayStatus(t)
                     const meta      = STATUS_META[ds]

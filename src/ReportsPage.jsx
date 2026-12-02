@@ -192,7 +192,7 @@ export default function ReportsPage({ session, hasRole = () => false }) {
                 <button className="rp-btn rp-btn-print" onClick={rollupPdf}>PDF</button>
               </div>
             </div>
-            <div className="rp-table-wrap">
+            <div className="rp-table-wrap" tabIndex={0} role="region" aria-label="Report table, scrolls sideways">
               <table className="rp-table">
                 <thead><tr><th>Event</th><th>When</th><th className="rp-num">Total</th><th className="rp-num">Members</th><th>By category</th></tr></thead>
                 <tbody>
@@ -272,7 +272,7 @@ export default function ReportsPage({ session, hasRole = () => false }) {
               </div>
             </div>
 
-            <div className="rp-table-wrap">
+            <div className="rp-table-wrap" tabIndex={0} role="region" aria-label="Report table, scrolls sideways">
               <table className="rp-table">
                 <thead><tr>
                   <th>Member</th><th>Src</th><th>Category</th><th>Date</th><th className="rp-num">Hours</th><th>Flags</th><th>Event</th>

@@ -591,6 +591,7 @@ function Setup({ eventId, ov, reload }) {
   const [meals, setMeals] = useState([])
   const [staff, setStaff] = useState([])
   const [note, setNote] = useState(null)
+  const [loadFailed, setLoadFailed] = useState(false)
   const tz = ev?.timezone || DEFAULT_TZ
 
   const load = useCallback(async () => {
@@ -600,6 +601,10 @@ function Setup({ eventId, ov, reload }) {
       supabase.from('hub_meals').select('*').eq('event_id', eventId).order('starts_at'),
       supabase.from('member_roles').select('member_id, role').in('role', ['mentor', 'lead', 'admin']),
     ])
+    // A failed read must not look like a trip with no days or meals: staff
+    // would add the days again. Keep what is on screen and say so instead.
+    if (e.error || d.error || m.error) { setLoadFailed(true); return }
+    setLoadFailed(false)
     if (e.data) setEv(e.data)
     setDays(d.data ?? [])
     setMeals(m.data ?? [])
@@ -625,12 +630,17 @@ function Setup({ eventId, ov, reload }) {
   // given alone, as the page update did.
   const saveEvent = (fields) => done(writeVia(supabase, 'trips_save_event', { p_event: eventId, p_fields: fields },
     { table: 'hub_events', op: 'update', values: fields, eq: { id: eventId } }))
-  if (!ev) return <p className="eh-empty">Loading.</p>
+  if (!ev) {
+    return loadFailed
+      ? <p className="eh-empty" role="alert">Could not read this trip. <button type="button" className="eh-btn" onClick={load}>Try again</button></p>
+      : <p className="eh-empty">Loading.</p>
+  }
   const setE = (k, v) => setEv({ ...ev, [k]: v })
   const sections = ev.info?.sections ?? []
 
   return (
     <div className="ehm-setup">
+      {loadFailed && <p className="eh-note eh-note-bad" role="alert">Could not refresh this trip; what you see may be out of date. <button type="button" className="eh-btn" onClick={load}>Try again</button></p>}
       {note && <p className={`eh-note${note.bad ? ' eh-note-bad' : ''}`} role="status">{note.text}</p>}
       <section className="eh-card">
         <h3 className="eh-label">Event</h3>

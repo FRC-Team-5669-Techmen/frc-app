@@ -45,3 +45,13 @@ A whole-app audit asked for by Mr. Pina's project ("deep audit: bugs, accessibil
 
 - Small reads such as "since 7 days ago" computed from the UTC date: a lookback window a few hours wide either way changes nothing shown.
 - A Content-Security-Policy beyond `frame-ancestors`: the inline theme script and Supabase origins need a nonce or hash plan, its own job.
+
+## Second pass, same day
+
+- Live check after the deploy, read in a browser on the live site: every response carries `X-Frame-Options: DENY`, `frame-ancestors 'none'`, nosniff and the referrer policy; `/api/tba?team=5669&year=2026` answers 200 with 3 events, the same with `&x=1` answers 400; the connector's protected-resource metadata answers 200; `/rules` renders.
+- `tools/e2e/scouting-decision-controls.mjs` had been broken since `src/scouting/model.js` gained `./superscout.js` (0030): the harness loads mutants as `data:` modules and rewrote only the `./provenance.js` import. It now points every relative import at its file; 10/10 mutants caught again.
+- `tools/e2e/scouting-accessibility.mjs` with axe-core 4.11.1 (installed outside the app as its header says): 20/20 scouting screens with no automated violations.
+- `tools/e2e/phone-audit.mjs` takes `AXE_CORE_PATH` and runs the WCAG 2.1 A/AA rules on every route. First run, 284 page views (375 and 1440, student and admin): 1,244 color-contrast nodes on 47 routes, 32 list, 5 scrollable-region-focusable, 4 aria-prohibited-attr. Almost all contrast failures were one token: `--muted` `#5A6068` on dark measured 3.1 on the ground and 2.66 on `--surface-2`; light `#6B717A` measured 4.08 on `--surface-2`. Raised to `#7F858E` (5.3 / 4.87 / 4.54 on the dark ground, plate and plate-2) and `#5F656E` (5.88 / 5.34 / 4.88 on light). Muted stays below steel (5.25 on plate-2). Before and after at 375: project file `frc-app-audit/muted-text-before-after-375.png`.
+- The jobs list (`li role="button"` inside a `ul`) takes `role="none"` on the `ul`; the trip seat dots are `role="img"` so their label is read; the handbook diagrams and report tables that scroll sideways are focusable named regions.
+- After: 44 contrast nodes on 16 views, 0 of the other three rules. What is left is deliberately dimmed voided rows, a few small `<i>`/`<small>` labels and fault-colored text, each its own design call.
+- Trips setup (`TripsAdmin.jsx` Setup): a failed read of the trip, its days or its meals used to show empty days and meals, inviting staff to add them again, or "Loading." forever when the trip itself failed. It now keeps what is on screen and says it could not read the trip, with Try again.

@@ -114,7 +114,7 @@ function plainOf(sec) {
 function Diagram({ k }) {
   return (
     <figure className="hb-diagram">
-      <div className="hb-diagram-scroll" dangerouslySetInnerHTML={{ __html: DIAGRAMS[k] }} />
+      <div className="hb-diagram-scroll" tabIndex={0} role="region" aria-label="Diagram, scrolls sideways" dangerouslySetInnerHTML={{ __html: DIAGRAMS[k] }} />
       <figcaption className="hb-diagram-hint">Swipe sideways to see the whole diagram.</figcaption>
     </figure>
   )

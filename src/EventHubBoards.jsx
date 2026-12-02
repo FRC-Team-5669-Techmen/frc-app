@@ -163,7 +163,7 @@ function MyRunLine({ myDay, day, run, runKey }) {
 
 function SeatDots({ seats, filled }) {
   return (
-    <span className="eh-dots" aria-label={`${filled} of ${seats} seats taken`}>
+    <span className="eh-dots" role="img" aria-label={`${filled} of ${seats} seats taken`}>
       {Array.from({ length: seats }, (_, i) => <span key={i} className={`eh-dot${i < filled ? ' eh-dot-on' : ''}`} />)}
     </span>
   )
