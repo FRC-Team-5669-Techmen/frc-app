@@ -3,8 +3,13 @@ import { alliances } from './superscout.js'
 // Proposed Techmen rotation policy, not a recovered TideScout algorithm.
 const natural = new Intl.Collator('en', { numeric: true, sensitivity: 'base' })
 const teamOK = n => Number.isInteger(n) && n > 0 && n <= 99999
+// Timed matches by time, then untimed ones (an unscheduled playoff) by label.
+// Comparing time only when both had one was not a consistent order: with one
+// untimed match among timed ones the sort could land anywhere.
+const timed = m => m.time != null && Number.isFinite(m.time)
 export const matchOrder = (a, b) => {
-  if (a.time != null && b.time != null && a.time !== b.time) return a.time - b.time
+  if (timed(a) !== timed(b)) return timed(a) ? -1 : 1
+  if (timed(a) && a.time !== b.time) return a.time - b.time
   return natural.compare(a.key, b.key)
 }
 export function validateSchedule(matches) {

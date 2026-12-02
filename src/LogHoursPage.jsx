@@ -3,7 +3,7 @@ import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { CATEGORIES, DEFAULT_CATEGORY, categoryLabel, categoryColor } from './categories'
-import { laDateKey } from './hoursUtils'
+import { laDateKey, validLoggedHours } from './hoursUtils'
 import './LogHoursPage.css'
 
 // Manual off-site entry has no NFC tag to derive the category from, so the user
@@ -65,7 +65,7 @@ export default function LogHoursPage({ session }) {
     const hrs = parseFloat(form.hours)
     if (!form.date) { setFormError('Date is required.'); return }
     if (form.date > today()) { setFormError('Date cannot be in the future.'); return }
-    if (!hrs || hrs <= 0 || hrs > 24) { setFormError('Enter a valid number of hours (0.25 – 24).'); return }
+    if (!validLoggedHours(hrs)) { setFormError('Enter a valid number of hours, 0.25 to 24.'); return }
     if (!form.type) { setFormError('Select a type.'); return }
 
     setSubmitting(true)
@@ -283,7 +283,7 @@ function CorrectionModal({ entry, onClose, onSubmitted }) {
   async function submit() {
     if (!reason.trim()) { setErr('Please describe what is wrong.'); return }
     const hrs = parseFloat(hours)
-    if (!hrs || hrs <= 0 || hrs > 24) { setErr('Enter valid hours (0.25 – 24).'); return }
+    if (!validLoggedHours(hrs)) { setErr('Enter valid hours, 0.25 to 24.'); return }
     if (date > today()) { setErr('Date cannot be in the future.'); return }
     setBusy(true); setErr('')
     const { error } = await supabase.rpc('request_logged_hours_correction', {

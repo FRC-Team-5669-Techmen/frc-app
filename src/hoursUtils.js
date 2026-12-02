@@ -113,6 +113,10 @@ export function fmtLocation(loc) {
   return loc.replace(/[-_]/g, ' ')
 }
 
+// One logged entry: a quarter hour to a full day, the same bounds the form's
+// inputs show (min 0.25, max 24). It used to accept 0.1 while saying 0.25.
+export const validLoggedHours = (h) => Number.isFinite(h) && h >= 0.25 && h <= 24
+
 export function fmtHours(h) {
   if (!h || h < 0.01) return '—'
   const totalMins = Math.round(h * 60)
@@ -147,7 +151,7 @@ export function isCheckedIn(events) {
 }
 
 function sidFor(dateStr, seasons) {
-  return seasons.find(s => dateStr >= s.start_date && dateStr <= s.end_date)?.id ?? 'other'
+  return seasons.find(s => dateStr >= s.start_date && (s.end_date == null || dateStr <= s.end_date))?.id ?? 'other'
 }
 
 // THE DAY RULE. The America/Los_Angeles calendar date ('YYYY-MM-DD') of an
@@ -240,7 +244,7 @@ export function breakdownFromSessions(seasons, sessions, loggedHoursRows, exclud
 
   // --- Logged hours (verified only, already filtered by caller) ---
   for (const row of loggedHoursRows) {
-    addHours(sidFor(row.date, seasons), loggedTypeToCategory(row.type), parseFloat(row.hours))
+    addHours(sidFor(row.date, seasons), loggedTypeToCategory(row.type), parseFloat(row.hours) || 0)
   }
 
   // --- Staff hour adjustments (signed; attributed to the season of created_at) ---

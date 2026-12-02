@@ -112,7 +112,8 @@ export function filterTeamRows(rows, filters = {}) {
     ['minMatches', 'matches', false], ['minFuel', 'fuel', false],
     ['minTower', 'tower', false], ['maxTrouble', 'trouble', true],
   ].every(([key, col, max]) => {
-    if (filters[key] === '' || filters[key] === undefined) return true
+    // An empty or unreadable box is no filter, never one that hides every team.
+    if (filters[key] === '' || filters[key] == null || !Number.isFinite(Number(filters[key]))) return true
     const v = r.values[col], limit = Number(filters[key])
     return v !== null && v !== undefined && (max ? v <= limit / 100 : v >= limit)
   }))

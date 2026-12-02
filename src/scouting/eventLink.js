@@ -10,7 +10,7 @@
 // the schedule.
 import { useEffect, useState } from 'react'
 import { eventDayKeys } from '../eventDays'
-import { canonicalMatchKey } from './provenance'
+import { matchIdentity, isExternalEvidence } from './provenance'
 
 export const OUR_TEAM_NUMBER = 5669
 const DAY = 864e5
@@ -59,7 +59,10 @@ export function currentMatch(schedule) {
 export function covered(match, records) {
   const have = new Set()
   if (!match) return have
-  for (const r of records ?? []) if (r?.kind === 'observation' && canonicalMatchKey(r.match_key) === match.key) have.add(Number(r.team_number))
+  // Identity, not spelling: an observation saved under TBA's full key
+  // (2026cabb_qm12, from an assignment) covers qm12 too. Prior-event
+  // footage of qm12 at another event never covers this event's qm12.
+  for (const r of records ?? []) if (r?.kind === 'observation' && !isExternalEvidence(r) && matchIdentity(r) === matchIdentity({ match_key: match.key })) have.add(Number(r.team_number))
   return have
 }
 
@@ -111,7 +114,8 @@ export function useEventFeed(comp, savedKey = '', { detail = false } = {}) {
     let live = true
     const cacheKey = `techmen:tba-feed:${key}:${detail ? 1 : 0}`
     const cached = readLocal(cacheKey)
-    if (cached) setFeed(cached)
+    // A different event's feed never stays on screen while this one loads.
+    setFeed(cached ?? null)
     const pull = () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return
       setLoading(true)

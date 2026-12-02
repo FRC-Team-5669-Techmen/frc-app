@@ -56,7 +56,11 @@ export function matchLabel(key) {
 
 // TBA's full current-event key and a scout's short label name the same match.
 // External-event keys retain their prefix so two different events never collapse.
+// A typed spelling is one match too: "Q12", "12" and "qm012" are qm12 and
+// "P3" is pm3 (canonicalMatchKey), so a lead's "Unavailable: Q3" or a row
+// saved before the form canonicalized never splits from the scheduled qm3.
 export function matchIdentity(row) {
   const key = String(row.match_key ?? '').trim().toLowerCase()
-  return isExternalEvidence(row) ? key : key.replace(/^\d{4}[a-z0-9]+_(qm\d+|sf\d+m\d+|f\d+m\d+)$/, '$1')
+  if (isExternalEvidence(row)) return key
+  return canonicalMatchKey(key.replace(/^\d{4}[a-z0-9]+_(qm\d+|sf\d+m\d+|f\d+m\d+)$/, '$1')).toLowerCase()
 }
