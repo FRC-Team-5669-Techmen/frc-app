@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { safeHref } from './safeHref'
 import {
   ALLERGENS, allergyStrip, carStatus, defaultDayIndex, fmtDate, fmtPhone, fmtTime, gapLine, headcountLine, leavesEarly,
   needsSeat, parseInfoLine, serviceHoursSpots, visibleSections, allergenLabel,
@@ -610,7 +611,7 @@ export function EventInfo({ event }) {
           <div>
             <p className="eh-info-venue">{event.venue_name}</p>
             {event.venue_address && <p className="eh-quiet">{event.venue_address}</p>}
-            {event.map_url && <a className="eh-btn eh-btn-primary" href={event.map_url} target="_blank" rel="noopener noreferrer"><IconPin size={18} />Open the map</a>}
+            {event.map_url && <a className="eh-btn eh-btn-primary" href={safeHref(event.map_url)} target="_blank" rel="noopener noreferrer"><IconPin size={18} />Open the map</a>}
           </div>
         </section>
       )}
@@ -639,7 +640,7 @@ export function EventInfo({ event }) {
             {(s.lines ?? []).map((line, j) => {
               const l = parseInfoLine(line, links)
               if (l.kind === 'text') return <li key={j} className="eh-info-text">{l.text}</li>
-              if (l.kind === 'link') return <li key={j} className="eh-info-row"><a className="eh-link eh-with-icon" href={l.href} target="_blank" rel="noopener noreferrer"><IconLink size={16} />{l.label}</a></li>
+              if (l.kind === 'link') return <li key={j} className="eh-info-row"><a className="eh-link eh-with-icon" href={safeHref(l.href)} target="_blank" rel="noopener noreferrer"><IconLink size={16} />{l.label}</a></li>
               return (
                 <li key={j} className="eh-info-row">
                   <span className="eh-info-k">{l.label}</span>

@@ -1,5 +1,6 @@
 import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useMemo } from 'react'
+import { DialogPanel } from './Dialog'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -321,6 +322,7 @@ export default function RosterPage() {
             <input
               className="roster-domain-input"
               type="text"
+              aria-label="Domain to allow"
               placeholder="example.edu"
               value={newDomain}
               onChange={e => setNewDomain(e.target.value)}
@@ -346,6 +348,7 @@ export default function RosterPage() {
           <input
             className="roster-search"
             type="search"
+            aria-label="Search members"
             placeholder="Search name, nickname, or email…"
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -574,7 +577,7 @@ export default function RosterPage() {
 
       {delTarget && (
         <div className="roster-modal-backdrop" onClick={() => !deleting && setDelTarget(null)}>
-          <div className="roster-modal" onClick={e => e.stopPropagation()}>
+          <DialogPanel className="roster-modal" onClose={() => setDelTarget(null)} canClose={!deleting}>
             <h2 className="roster-modal-title">Delete account</h2>
             <p className="roster-modal-text">
               This permanently removes <strong>{displayName(delTarget)}</strong> and all of their
@@ -604,7 +607,7 @@ export default function RosterPage() {
                 onClick={deleteMember}
               >{deleting ? 'Deleting…' : 'Delete permanently'}</button>
             </div>
-          </div>
+          </DialogPanel>
         </div>
       )}
     </div>

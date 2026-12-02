@@ -1,5 +1,6 @@
 import { withSessionPauses } from './attendanceRead'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { visiblePoll } from './visiblePoll'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { computeHoursMs, fmtDuration } from './hoursUtils'
@@ -19,7 +20,6 @@ const POLL_MS = 15_000
 export default function ParentHomePage({ session }) {
   const parentId = session.user.id
   const [data, setData] = useState(null) // { students:[], present:Map, team:{present,total,names} }
-  const timer = useRef(null)
 
   // Self-service student linking (kept separate from the polled `data` so the
   // 15s refresh never clobbers the form).
@@ -127,10 +127,7 @@ export default function ParentHomePage({ session }) {
 
   useEffect(() => {
     load()
-    timer.current = setInterval(load, POLL_MS)
-    const onVis = () => { if (document.visibilityState === 'visible') load() }
-    document.addEventListener('visibilitychange', onVis)
-    return () => { clearInterval(timer.current); document.removeEventListener('visibilitychange', onVis) }
+    return visiblePoll(load, POLL_MS)
   }, [load])
 
   if (data === null) {

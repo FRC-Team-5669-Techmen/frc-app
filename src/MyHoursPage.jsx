@@ -1,5 +1,6 @@
 import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useMemo } from 'react'
+import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
 import { fmtHours, CATEGORIES, categoryLabel, categoryColor, DEFAULT_CATEGORY } from './hoursUtils'
 import { myHoursModel } from './myHoursModel'
@@ -316,7 +317,7 @@ function FlagModal({ session, onClose, onSubmitted }) {
 
   return (
     <div className="mh-modal-backdrop" onClick={onClose}>
-      <div className="mh-modal" onClick={e => e.stopPropagation()}>
+      <DialogPanel className="mh-modal" onClose={onClose}>
         <div className="mh-modal-head">
           <h2 className="mh-modal-title">Flag this session</h2>
           <button className="mh-modal-close" onClick={onClose} aria-label="Close">×</button>
@@ -350,7 +351,7 @@ function FlagModal({ session, onClose, onSubmitted }) {
           <button className="mh-modal-cancel" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="mh-modal-submit" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Submit request'}</button>
         </div>
-      </div>
+      </DialogPanel>
     </div>
   )
 }

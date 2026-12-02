@@ -79,6 +79,16 @@ export async function teamEvents(team, year, { fetchPage = page } = {}) {
 export default async function handler(req, res) {
   const q = req.query ?? {}
   res.setHeader('Content-Type', 'application/json')
+  // Only the four names below. The CDN keys its shared answer on the whole
+  // query string, so any extra name (?event=2026cabl&x=1, &x=2, ...) would be
+  // a fresh cold read of up to 70 pages on every request: refused instead,
+  // which keeps one cached answer per event for every device.
+  const extra = Object.keys(q).filter(k => !['event', 'detail', 'team', 'year'].includes(k))
+  if (extra.length || Object.values(q).some(v => Array.isArray(v))) {
+    res.status(400).send(JSON.stringify({ error: 'Ask for ?event=<key> or ?team=<number>&year=<year>.' }))
+    return
+  }
+  if (q.detail !== undefined && q.detail !== '1') { res.status(400).send(JSON.stringify({ error: 'detail takes 1.' })); return }
   try {
     if (typeof q.event === 'string') {
       if (!/^20\d{2}[a-z0-9]{1,16}$/.test(q.event)) { res.status(400).send(JSON.stringify({ error: 'Event keys look like 2026cabl.' })); return }

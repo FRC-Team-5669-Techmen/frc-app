@@ -5,6 +5,7 @@
 // sends an answer; the database (0005, 0007, 0008) decides and the page shows
 // what it said.
 import { Fragment, useState } from 'react'
+import { safeHref } from './safeHref'
 import { supabase } from './supabase'
 import {
   ALLERGENS, fmtDate, fmtDay, fmtPhone, fmtTime, isoToZoned, needsSeat, nightOptions, sameNights, zonedToIso,
@@ -527,7 +528,7 @@ export function PartFood({ view, ctx, act, viewer }) {
                 options={[{ value: true, label: 'Yes' }, { value: false, label: 'No' }]}
                 value={r.medication ?? null} onPick={(v) => ctx.save('medication', { field: 'medication', value: v })}>
           {r.medication === true && (links.medication_form
-            ? <a className="eh-link eh-with-icon" href={links.medication_form} target="_blank" rel="noopener noreferrer"><IconPill size={18} />Open the medication form</a>
+            ? <a className="eh-link eh-with-icon" href={safeHref(links.medication_form)} target="_blank" rel="noopener noreferrer"><IconPill size={18} />Open the medication form</a>
             : <p className="eh-hint">A mentor will follow up about the medication form.</p>)}
         </Choice>
       </section>
@@ -738,14 +739,14 @@ export function PartContacts({ view, ctx, family }) {
                 info="Every student must be registered with FIRST each season, with a parent's online consent. It is free and takes about ten minutes. Not sure? Choose Not yet and open the link below to check."
                 options={[{ value: true, label: 'Yes, done' }, { value: false, label: 'Not yet' }]} value={r.first_reg_done ?? null}
                 onPick={(v) => ctx.save('first_reg_done', { field: 'first_reg_done', value: v })}>
-          {links.first_registration && <a className="eh-link eh-with-icon" href={links.first_registration} target="_blank" rel="noopener noreferrer"><IconFlag size={18} />Open FIRST registration</a>}
+          {links.first_registration && <a className="eh-link eh-with-icon" href={safeHref(links.first_registration)} target="_blank" rel="noopener noreferrer"><IconFlag size={18} />Open FIRST registration</a>}
         </Choice>
         {links.school_form && (
           <Choice k="school_form_done" ctx={ctx} disabled={ctx.locked} label="School permission form"
                   info="Don Bosco Tech's form for an off-campus activity."
                   options={[{ value: true, label: 'Done' }, { value: false, label: 'Not done yet' }]} value={r.school_form_done ?? null}
                   onPick={(v) => ctx.save('school_form_done', { field: 'school_form_done', value: v })}>
-            <a className="eh-link eh-with-icon" href={links.school_form} target="_blank" rel="noopener noreferrer"><IconSchool size={18} />Open the school form</a>
+            <a className="eh-link eh-with-icon" href={safeHref(links.school_form)} target="_blank" rel="noopener noreferrer"><IconSchool size={18} />Open the school form</a>
           </Choice>
         )}
       </section>

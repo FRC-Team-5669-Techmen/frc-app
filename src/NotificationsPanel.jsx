@@ -160,10 +160,10 @@ export default function NotificationsPanel({ session }) {
             <div className="np-quiet">
               <span className="np-quiet-label">Quiet hours</span>
               <div className="np-quiet-times">
-                <input type="time" className="np-time" value={prefs.quiet_hours?.start || '21:00'}
+                <input type="time" className="np-time" aria-label="Quiet hours start" value={prefs.quiet_hours?.start || '21:00'}
                   disabled={prefs.enabled === false} onChange={e => setQuiet('start', e.target.value)} />
                 <span className="np-quiet-to">to</span>
-                <input type="time" className="np-time" value={prefs.quiet_hours?.end || '07:00'}
+                <input type="time" className="np-time" aria-label="Quiet hours end" value={prefs.quiet_hours?.end || '07:00'}
                   disabled={prefs.enabled === false} onChange={e => setQuiet('end', e.target.value)} />
               </div>
             </div>

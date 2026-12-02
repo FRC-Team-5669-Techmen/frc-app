@@ -1,5 +1,6 @@
 import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useCallback } from 'react'
+import { visiblePoll } from './visiblePoll'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -152,7 +153,7 @@ export default function HomePage({ session, hasRole = () => false }) {
     setHoursRows({ logged: logged.data ?? [], reviews: reviews.data ?? [], seasons: seasons.data ?? [], adjustments: adjustments.data ?? [] })
   }, [uid])
 
-  useEffect(() => { fetchEvents(); const timer = setInterval(fetchEvents, 30000); return () => clearInterval(timer) }, [fetchEvents])
+  useEffect(() => { fetchEvents(); return visiblePoll(fetchEvents, 30000) }, [fetchEvents])
 
   const loadSo = useCallback(async () => {
     try { setSo(await loadMySignout(supabase, uid)) } catch { setSo(null) }
@@ -165,21 +166,16 @@ export default function HomePage({ session, hasRole = () => false }) {
   const waiting = !!so?.pending
   useEffect(() => {
     if (!waiting) return undefined
-    const t = setInterval(() => { fetchEvents(); loadSo() }, SO_POLL_MS)
-    return () => clearInterval(t)
+    return visiblePoll(() => { fetchEvents(); loadSo() }, SO_POLL_MS)
   }, [waiting, fetchEvents, loadSo])
 
   // A dashboard tab left open is otherwise frozen at the moment it loaded: a
   // tag tap in another tab would not show here. Re-read when it comes back.
   useEffect(() => {
-    const onVisibility = () => { if (document.visibilityState === 'visible') fetchEvents() }
+    // (Coming back to a hidden tab is visiblePoll's re-read, above.)
     const onPageShow = (e) => { if (e.persisted) fetchEvents() }
-    document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('pageshow', onPageShow)
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('pageshow', onPageShow)
-    }
+    return () => window.removeEventListener('pageshow', onPageShow)
   }, [fetchEvents])
 
   // My RSVP on the next event (so Going/Maybe reflect current state).

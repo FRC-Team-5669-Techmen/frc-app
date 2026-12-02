@@ -244,7 +244,7 @@ function AssignForm({ eventId, members, act }) {
         </select>
       </div>
       {blocker && <p className="st-error" role="alert" data-blocker>Not eligible: {blocker}</p>}
-      <input className="st-input" placeholder="Why (reliability, hours, attendance, conduct, safety, team needs)" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <input className="st-input" aria-label="Why" placeholder="Why (reliability, hours, attendance, conduct, safety, team needs)" value={reason} onChange={(e) => setReason(e.target.value)} />
       <button className="st-btn st-btn-primary" disabled={!member || !!blocker || reason.trim().length < 3}
         onClick={() => act(() => rpcCall('staff_assign_role', { p_event: eventId, p_member: member, p_role: role, p_reason: reason.trim() }), () => { setReason(''); return 'Assigned.' })}>Assign</button>
     </div>
@@ -276,7 +276,7 @@ function ConflictForm({ eventId, mine, act, past }) {
   if (past) return <p className="st-muted">This event has started.</p>
   return (
     <div className="st-form">
-      <input className="st-input" placeholder="What conflicts, and which day" value={note} onChange={(e) => setNote(e.target.value)} />
+      <input className="st-input" aria-label="What conflicts, and which day" placeholder="What conflicts, and which day" value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="st-row">
         <button className="st-btn st-btn-primary" disabled={note.trim().length < 3}
           onClick={() => act(() => rpcCall('declare_conflict', { p_event: eventId, p_note: note.trim() }), 'Conflict declared. Mentors see it when they plan.')}>{mine ? 'Update my conflict' : 'Declare a conflict'}</button>

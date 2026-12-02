@@ -828,6 +828,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
                   className="vh-corr-input"
                   type="text"
                   maxLength={300}
+                  aria-label="Reason, shared by every action"
                   placeholder="Reason (required, shared by every action)…"
                   value={reason}
                   onChange={e => setReason(e.target.value)}
@@ -940,6 +941,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
                         className="vh-corr-input"
                         type="text"
                         maxLength={300}
+                        aria-label="Reason"
                         placeholder="Reason (required)…"
                         value={reason}
                         onChange={e => setReason(e.target.value)}
@@ -1072,15 +1074,15 @@ function CorrectionCard({ c, onResolve }) {
       <div className="vh-corr-grid">
         <div className="vh-corr-field">
           <label className="vh-time-label">Apply check-in</label>
-          <input className="vh-corr-input" type="datetime-local" value={applyIn} onChange={e => setApplyIn(e.target.value)} />
+          <input className="vh-corr-input" aria-label="Apply check-in" type="datetime-local" value={applyIn} onChange={e => setApplyIn(e.target.value)} />
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Apply check-out</label>
-          <input className="vh-corr-input" type="datetime-local" value={applyOut} onChange={e => setApplyOut(e.target.value)} />
+          <input className="vh-corr-input" aria-label="Apply check-out" type="datetime-local" value={applyOut} onChange={e => setApplyOut(e.target.value)} />
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Category</label>
-          <select className="vh-corr-input" value={applyCat} onChange={e => setApplyCat(e.target.value)}>
+          <select className="vh-corr-input" aria-label="Category" value={applyCat} onChange={e => setApplyCat(e.target.value)}>
             <option value="">— unchanged —</option>
             {CATEGORIES.map(cat => <option key={cat.key} value={cat.key}>{cat.label}</option>)}
           </select>
@@ -1088,7 +1090,7 @@ function CorrectionCard({ c, onResolve }) {
       </div>
 
       <input className="vh-corr-input vh-corr-resolution" type="text" maxLength={300}
-        placeholder="Optional note to the student…" value={resolution}
+        aria-label="Optional note to the student" placeholder="Optional note to the student…" value={resolution}
         onChange={e => setResolution(e.target.value)} />
 
       {err && <p className="vh-corr-error">{err}</p>}
@@ -1149,23 +1151,23 @@ function LoggedCorrectionCard({ c, onResolve }) {
       <div className="vh-corr-grid">
         <div className="vh-corr-field">
           <label className="vh-time-label">Category</label>
-          <select className="vh-corr-input" value={applyType} onChange={e => setApplyType(e.target.value)}>
+          <select className="vh-corr-input" aria-label="Category" value={applyType} onChange={e => setApplyType(e.target.value)}>
             {CATEGORIES.map(cat => <option key={cat.key} value={cat.key}>{cat.label}</option>)}
           </select>
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Hours</label>
-          <input className="vh-corr-input" type="number" min="0.25" max="24" step="0.25"
+          <input className="vh-corr-input" aria-label="Hours" type="number" min="0.25" max="24" step="0.25"
             value={applyHours} onChange={e => setApplyHours(e.target.value)} />
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Date</label>
-          <input className="vh-corr-input" type="date" value={applyDate} onChange={e => setApplyDate(e.target.value)} />
+          <input className="vh-corr-input" aria-label="Date" type="date" value={applyDate} onChange={e => setApplyDate(e.target.value)} />
         </div>
       </div>
 
       <input className="vh-corr-input vh-corr-resolution" type="text" maxLength={300}
-        placeholder="Optional note to the member…" value={resolution}
+        aria-label="Optional note to the member" placeholder="Optional note to the member…" value={resolution}
         onChange={e => setResolution(e.target.value)} />
 
       {err && <p className="vh-corr-error">{err}</p>}

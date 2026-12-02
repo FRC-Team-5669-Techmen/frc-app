@@ -78,6 +78,7 @@ export default function ActivityPage({ hasRole = () => false }) {
         <div className="activity-override">
           <select
             className="activity-select"
+            aria-label="Member"
             value={selected}
             onChange={e => setSelected(e.target.value)}
           >

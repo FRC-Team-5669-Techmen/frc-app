@@ -215,13 +215,13 @@ function ConnectionForm({ data, uid, eventId, onSaved, editing = null, onCancel 
       <fieldset className="mt-set">
         <legend className="mt-label">How are they organized?</legend>
         <Chips name="How they are organized" tags={ORG_TAGS} value={f.org_tags} onChange={(v) => set({ org_tags: v })} />
-        <input className="mt-note" placeholder="Anything else about how they run" maxLength={1000} value={f.org_note} onChange={(e) => set({ org_note: e.target.value })} name="org_note" />
+        <input className="mt-note" aria-label="Anything else about how they run" placeholder="Anything else about how they run" maxLength={1000} value={f.org_note} onChange={(e) => set({ org_note: e.target.value })} name="org_note" />
       </fieldset>
 
       <fieldset className="mt-set">
         <legend className="mt-label">Resources they offer</legend>
         <Chips name="Resources they offer" tags={RESOURCE_TAGS} value={f.resource_tags} onChange={(v) => set({ resource_tags: v })} />
-        <input className="mt-note" placeholder="Details, links, who to ask" maxLength={1000} value={f.resource_note} onChange={(e) => set({ resource_note: e.target.value })} name="resource_note" />
+        <input className="mt-note" aria-label="Resource details" placeholder="Details, links, who to ask" maxLength={1000} value={f.resource_note} onChange={(e) => set({ resource_note: e.target.value })} name="resource_note" />
       </fieldset>
 
       <Field label="One thing we should copy" error={errors.copy_this}>
@@ -253,7 +253,7 @@ function ConnectionForm({ data, uid, eventId, onSaved, editing = null, onCancel 
           <button type="button" className="mt-chip" aria-pressed={f.follow_up} onClick={() => set({ follow_up: true })}>Yes</button>
           <button type="button" className="mt-chip" aria-pressed={!f.follow_up} onClick={() => set({ follow_up: false })}>No</button>
         </div>
-        {f.follow_up && <input className="mt-note" placeholder="What, and who does it" maxLength={1000} value={f.follow_up_note} onChange={(e) => set({ follow_up_note: e.target.value })} name="follow_up_note" />}
+        {f.follow_up && <input className="mt-note" aria-label="Follow up: what, and who does it" placeholder="What, and who does it" maxLength={1000} value={f.follow_up_note} onChange={(e) => set({ follow_up_note: e.target.value })} name="follow_up_note" />}
       </div>
 
       <div className="mt-form-foot">

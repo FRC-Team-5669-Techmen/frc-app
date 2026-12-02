@@ -141,6 +141,7 @@ export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds
           <div className="mha-search-wrap">
             <input
               className="mha-search"
+              aria-label="Search a member by name"
               placeholder="Search a member by name…"
               value={q}
               onChange={e => setQ(e.target.value)}

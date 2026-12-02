@@ -121,7 +121,7 @@ function StatusReports({ canReport }) {
             {canReport ? (
               <div className="st-row">
                 {COLORS.map(([c, label]) => <button key={c} className={`st-pick st-pick-${c}${cur?.status === c ? ' on' : ''}`} onClick={() => set(t, c)}>{label}</button>)}
-                <input className="st-input" placeholder="Why (optional)" value={notes[t] ?? cur?.note ?? ''} onChange={(e) => setNotes({ ...notes, [t]: e.target.value })} />
+                <input className="st-input" aria-label="Why" placeholder="Why (optional)" value={notes[t] ?? cur?.note ?? ''} onChange={(e) => setNotes({ ...notes, [t]: e.target.value })} />
               </div>
             ) : <div className="st-muted">{cur ? `${COLORS.find((c) => c[0] === cur.status)?.[1]}${cur.note ? `: ${cur.note}` : ''}` : 'No report this week'}</div>}
           </li>)

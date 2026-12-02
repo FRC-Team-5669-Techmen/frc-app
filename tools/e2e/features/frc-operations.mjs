@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { P } from './_util.mjs'
+import { UPDATES } from '../../../src/updates.js'
 import { measureLayout, layoutChecks } from '../layout.mjs'
 const HUB = 'e0b00000-0000-4000-8000-000000000001', EVENT = '16000000-0000-4000-8000-000000000001'
 async function measure(t, label) {
@@ -136,7 +137,7 @@ export async function run(t) {
   t.eq('student never fetches or sees mentor data', [await t.count('[data-rotation-suggestions]'), (await t.calls()).filter(c => c.kind === 'rpc' && c.name === 'mentor_rotation_data').length], [0, 0])
   t.as(`${theme}: student-readable update log`)
   await t.open('/updates', { persona: 'student', mig: 'all', ready: '.upd-card' })
-  t.eq('newest release is current', await t.page.locator('.upd-date').first().getAttribute('datetime'), '2026-11-08')
+  t.eq('newest release is current', await t.page.locator('.upd-date').first().getAttribute('datetime'), [...UPDATES].sort((a, b) => b.date.localeCompare(a.date))[0].date)
   const updates = await t.text('.upd-timeline')
   t.check('log covers all owed releases without em dashes', ['Layouts for phones', 'approval', 'Find a page', 'Practice using', 'Pause and resume', 'folding', 'Parent accounts', 'summer transfers', 'account protection'].every(s => updates.toLowerCase().includes(s.toLowerCase())) && !updates.includes('\u2014'), '')
   await measure(t, `${theme}-updates`)

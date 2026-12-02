@@ -75,7 +75,7 @@ thead .rb-slot-col { z-index: 3; }
 .rb-form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 0.6rem; }
 .rb-needs { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.5rem; }
 .rb-form label, .rb-needs label { display: flex; flex-direction: column; gap: 0.25rem; font-family: var(--font-mono); font-size: 0.72rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--steel); }
-.rb-form input { min-height: 44px; padding: 0 0.6rem; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius); box-sizing: border-box; width: 100%; }
+.rb-form input { min-height: 44px; padding: 0 0.6rem; font: 1rem var(--font-ui); text-transform: none; letter-spacing: normal; color: var(--text); background: var(--bg); border: 1px solid var(--border-strong); border-radius: var(--radius); box-sizing: border-box; width: 100%; }
 
 /* 0031: per slot status, the cell sheet, My shifts. */
 .rb-h2 { margin: 0 0 0.4rem; font-family: var(--font-mono); font-size: 0.75rem; font-weight: 400; letter-spacing: 0.14em; text-transform: uppercase; color: var(--steel); }

@@ -165,6 +165,7 @@ export default function AccessRequestsPage({ hasRole }) {
             <input
               className="ar-invite-email"
               type="email"
+              aria-label="Email to invite"
               placeholder="parent@example.com"
               value={invEmail}
               onChange={e => setInvEmail(e.target.value)}

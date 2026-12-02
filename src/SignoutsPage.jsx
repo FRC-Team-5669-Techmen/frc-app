@@ -1,5 +1,6 @@
 import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useCallback } from 'react'
+import { visiblePoll } from './visiblePoll'
 import { supabase } from './supabase'
 import { displayName } from './names'
 import { computePresenceDetail, presenceSinceISO } from './presence'
@@ -75,8 +76,7 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
 
   useEffect(() => {
     load()
-    const t = setInterval(load, POLL_MS)
-    return () => clearInterval(t)
+    return visiblePoll(load, POLL_MS)
   }, [load])
 
   async function act(id, fn, done) {

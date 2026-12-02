@@ -44,7 +44,7 @@ function NewTrip() {
   }
   return (
     <form className="eh-card eh-inline" onSubmit={create}>
-      <input className="eh-input" placeholder="New trip, e.g. SoCal Showdown 2026" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
+      <input className="eh-input" aria-label="New trip name" placeholder="New trip, e.g. SoCal Showdown 2026" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} />
       <button type="submit" className="eh-btn eh-btn-primary" disabled={!title.trim()}>Create</button>
       {err && <p className="eh-note eh-note-bad">{err}</p>}
     </form>

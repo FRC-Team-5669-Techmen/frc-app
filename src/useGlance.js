@@ -1,5 +1,6 @@
 import { withSessionPauses } from './attendanceRead'
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
+import { visiblePoll } from './visiblePoll'
 import { supabase } from './supabase'
 import { computePresence, presenceSinceISO, startOfTodayISO } from './presence'
 import { computeShopStatus, SHOP_OPEN_KINDS } from './shopStatus'
@@ -23,7 +24,6 @@ function startOfTomorrowISO() {
 // 15s and refreshes on tab focus, matching the board's pattern.
 export function useGlance() {
   const [g, setG] = useState(null)
-  const timer = useRef(null)
 
   const load = useCallback(async () => {
     const todayISO = startOfTodayISO()
@@ -54,10 +54,7 @@ export function useGlance() {
 
   useEffect(() => {
     load()
-    timer.current = setInterval(load, POLL_MS)
-    const onVis = () => { if (document.visibilityState === 'visible') load() }
-    document.addEventListener('visibilitychange', onVis)
-    return () => { clearInterval(timer.current); document.removeEventListener('visibilitychange', onVis) }
+    return visiblePoll(load, POLL_MS)
   }, [load])
 
   return g

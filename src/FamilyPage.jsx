@@ -88,7 +88,7 @@ export default function FamilyPage() {
             <p className="st-muted"><a href={HANDBOOK_SHEET} target="_blank" rel="noreferrer">The one-page summary (PDF)</a></p>
             <label className="st-check"><input type="checkbox" checked={read} onChange={(e) => setRead(e.target.checked)} />
               <span>I have read the handbook and understand the standards, probation and removal. I will follow the family rules in Sections 15, 16 and 19.</span></label>
-            <input className="st-input" placeholder="Your full name" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="st-input" aria-label="Your full name" placeholder="Your full name" value={name} onChange={(e) => setName(e.target.value)} />
             <button className="st-btn st-btn-primary" disabled={busy || !read || name.trim().length < 2}
               onClick={() => act(() => call('sign', { version: d.version, name: name.trim() }), 'Signed.')}>Sign</button>
           </>

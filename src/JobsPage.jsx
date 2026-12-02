@@ -1,5 +1,6 @@
 import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useMemo, useCallback } from 'react'
+import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { displayName } from './names'
@@ -712,6 +713,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
             <input
               className="jobs-search"
               type="search"
+              aria-label="Search jobs by title"
               placeholder="Search jobs by title…"
               value={query}
               onChange={e => setQuery(e.target.value)}
@@ -840,7 +842,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
         const nameOf  = c => (c.member_id === uid ? 'You' : displayName(c.profiles))
         return (
           <div className="jobs-detail-backdrop" onClick={() => setSelectedId(null)}>
-            <div className="jobs-detail" onClick={e => e.stopPropagation()}>
+            <DialogPanel className="jobs-detail" onClose={() => setSelectedId(null)}>
               <div className="jobs-detail-head">
                 <span className={`jobs-row-pill ${meta.cls}`}>{meta.label}</span>
                 <button className="jobs-detail-close" onClick={() => setSelectedId(null)} aria-label="Close">×</button>
@@ -1057,7 +1059,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
                   </div>
                 )}
               </div>
-            </div>
+            </DialogPanel>
           </div>
         )
       })()}

@@ -115,6 +115,8 @@ npm run test:checkin                 # check-in/check-out E2E on fixture mode, 3
 npm run test:features                # the nine feature specs on fixture mode, 375 and 1440 (part of the solo-mode gate)
 node tools/sql-harness/run.mjs       # PostgreSQL 16 + Supabase stand-ins + every SQL file; runs the _rls_test files (tools/sql-harness/README.md)
 node tools/e2e/shoot.mjs --persona student --routes all --widths 375 --out artifacts/shots/x   # screenshot any route
+node tools/e2e/phone-audit.mjs       # every route at 375 with touch: overflow, iOS tap-zoom fields, unnamed fields, missing alt, non-dialog pop-ups
+node tools/e2e/dialog-check.mjs      # a pop-up panel is a named modal dialog: focus in, Tab trapped, Escape closes, focus returns (src/Dialog.jsx)
 node tools/e2e/gen-fixture-schema.mjs --host /tmp --port 54330 --db <db>   # regenerate src/dev/fixture/schema.js
 node tools/e2e/plate/<tool>.mjs      # the shape-language harness: shots, compare, measure, identity, keyed (docs/SHAPES.md)
 python3 /tmp/status.py --repo FRC-Team-5669-Techmen/frc-app   # read-only status, see below

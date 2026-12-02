@@ -9,6 +9,12 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2026-12-02', title: 'Easier on phones and keyboards', items: [
+    'Typing in a search box or form on an iPhone no longer zooms the whole page in.',
+    'Pop-up panels close with Escape and keep the keyboard inside them until they close. Screen readers announce each one by its title.',
+    'Search boxes and form fields carry names for screen readers.',
+    'Pages stop re-checking the server while your phone is locked or the tab is hidden, and catch up as soon as you come back.',
+  ] },
   { date: '2026-11-08', title: 'Event service hours and planning', route: '/trips', items: [
     'Staff can record each parent by name with service dates, start and end times, a student school ID and a total for the event.',
     'Download a named parent service CSV or print the same records.',

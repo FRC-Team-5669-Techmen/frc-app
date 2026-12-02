@@ -131,6 +131,7 @@ function Question({ q, index, value, onChange, flagged }) {
       {q.kind === 'text' && (
         <textarea
           className="sv-text"
+          aria-label={q.prompt}
           rows={3}
           value={value ?? ''}
           onChange={e => onChange(e.target.value)}

@@ -215,6 +215,7 @@ export default function SquadPage({ session, hasRole = () => false }) {
                 <div className="squad-assign">
                   <select
                     className="squad-select"
+                    aria-label={`Assign a member to ${p.name}`}
                     value={assignSel[p.id] ?? ''}
                     onChange={e => setAssignSel(s => ({ ...s, [p.id]: e.target.value }))}
                   >

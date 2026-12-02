@@ -606,7 +606,7 @@ export default function SurveysAdmin({ session, hasRole = () => false }) {
 
       <aside className="sa-sidebar" aria-label="Surveys">
       <form className="sa-new" onSubmit={createSurvey}>
-        <input className="sa-input" placeholder="New survey title, e.g. Week of Sep 7"
+        <input className="sa-input" aria-label="New survey title" placeholder="New survey title, e.g. Week of Sep 7"
                value={newTitle} onChange={e => setNewTitle(e.target.value)} />
         <label className="sa-label sa-label-inline">Opens
           <input className="sa-input" type="datetime-local" value={newOpens}

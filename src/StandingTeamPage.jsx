@@ -154,7 +154,7 @@ function Absences({ nameOf, act, tick }) {
         <div><b>{nameOf(a.member_id)}</b> · {a.events?.title} · {a.events?.starts_at && fmtWhen(a.events.starts_at)}</div>
         <div className="st-muted">{reasonLabel(a.reason)}{a.emergency ? ' · emergency' : ''}{a.note ? ` · "${a.note}"` : ''} · asked {fmtWhen(a.requested_at)}</div>
         <div className="st-row">
-          <input className="st-input" placeholder="Note to the student (optional)" value={notes[a.id] ?? ''} onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })} />
+          <input className="st-input" aria-label="Note to the student" placeholder="Note to the student (optional)" value={notes[a.id] ?? ''} onChange={(e) => setNotes({ ...notes, [a.id]: e.target.value })} />
           <button className="st-btn st-btn-primary" onClick={() => act(() => rpc(supabase, 'decide_absence', { p_request: a.id, p_approve: true, p_note: notes[a.id] ?? null }), 'Approved.')}>Approve</button>
           <button className="st-btn" onClick={() => act(() => rpc(supabase, 'decide_absence', { p_request: a.id, p_approve: false, p_note: notes[a.id] ?? null }), 'Denied.')}>Deny</button>
         </div>
@@ -223,7 +223,7 @@ function Log({ rows, act, isAdmin }) {
         <MemberPick rows={rows} value={member} onChange={setMember} />
         <div className="st-chips">{['verbal', 'written', 'suspension', ...(isAdmin ? ['removal'] : [])].map((l) => (
           <button type="button" key={l} className={`st-pick${level === l ? ' on' : ''}`} onClick={() => setLevel(l)}>{l === 'verbal' ? 'Verbal warning' : l === 'written' ? 'Written warning' : l === 'suspension' ? 'Suspension' : 'Removal'}</button>))}</div>
-        <input className="st-input" placeholder="The rule broken" value={rule} onChange={(e) => setRule(e.target.value)} />
+        <input className="st-input" aria-label="The rule broken" placeholder="The rule broken" value={rule} onChange={(e) => setRule(e.target.value)} />
         {level === 'suspension' && (
           <div className="st-row">
             <label className="st-label">From <input type="date" className="st-input" value={starts} onChange={(e) => setStarts(e.target.value)} /></label>
@@ -239,7 +239,7 @@ function Log({ rows, act, isAdmin }) {
         <h2 className="st-h2">Void a day of hours</h2>
         <MemberPick rows={rows} value={member} onChange={setMember} />
         <input type="date" className="st-input" value={day} onChange={(e) => setDay(e.target.value)} aria-label="Day" />
-        <input className="st-input" placeholder="Reason, sent to the student and parents" value={reason} onChange={(e) => setReason(e.target.value)} />
+        <input className="st-input" aria-label="Reason, sent to the student and parents" placeholder="Reason, sent to the student and parents" value={reason} onChange={(e) => setReason(e.target.value)} />
         <button className="st-btn" disabled={!member || reason.trim().length < 3}
           onClick={() => act(() => rpc(supabase, 'staff_void_day', { p_member: member, p_day: day, p_reason: reason.trim() }), (n) => `${n} session(s) voided.`)}>Void that day</button>
         <p className="st-muted">To void an idle session now, use Void on the Sign-outs page.</p>
@@ -285,7 +285,7 @@ function Weeks({ act, tick }) {
       <div className="st-row">
         <label className="st-label">Monday <input type="date" className="st-input" value={week} onChange={(e) => setWeek(e.target.value)} /></label>
         <div className="st-chips">{['break', 'work'].map((k) => <button key={k} type="button" className={`st-pick${kind === k ? ' on' : ''}`} onClick={() => setKind(k)}>{k === 'break' ? 'Break week' : 'Work week'}</button>)}</div>
-        <input className="st-input" placeholder="Note (Thanksgiving)" value={note} onChange={(e) => setNote(e.target.value)} />
+        <input className="st-input" aria-label="Note" placeholder="Note (Thanksgiving)" value={note} onChange={(e) => setNote(e.target.value)} />
         <button className="st-btn st-btn-primary" disabled={!week} onClick={() => act(() => rpc(supabase, 'staff_set_week', { p_week: week, p_kind: kind, p_note: note || null }), 'Posted.')}>Post</button>
       </div>
       <ul className="st-list">{list.map((w) => <li key={w.week_start}>{fmtDate(w.week_start)} · {w.kind === 'break' ? 'Break week' : 'Work week'}{w.note ? ` · ${w.note}` : ''}</li>)}</ul>
@@ -329,7 +329,7 @@ function Fll({ nameOf, act, tick }) {
     <section className="st-card">
       <h2 className="st-h2">FLL teams</h2>
       <div className="st-row">
-        <input className="st-input" placeholder="FLL team name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input className="st-input" aria-label="FLL team name" placeholder="FLL team name" value={name} onChange={(e) => setName(e.target.value)} />
         <button className="st-btn st-btn-primary" disabled={!name.trim()} onClick={() => act(async () => {
           const { error } = await writeVia(supabase, 'staff_add_fll_team', { p_name: name.trim() },
             { table: 'fll_teams', op: 'insert', values: { name: name.trim() } })

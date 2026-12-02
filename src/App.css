@@ -63,3 +63,22 @@ p {
 .splash-primary { background: var(--gold-fill, var(--gold)); color: var(--on-gold, #0A0B0D); border: 1px solid var(--gold); }
 .splash-secondary { background: transparent; color: var(--text); border: 1px solid var(--border-strong); }
 .splash-hint { font-size: 0.85rem; }
+
+/* Phones: iOS Safari zooms the whole page in when a text field under 16px
+   takes focus, and leaves it zoomed. These fields are set smaller for the
+   desktop's dense tables; on a touch screen they read at 16px instead.
+   Measured by tools/e2e/phone-audit.mjs (zoom count per route). */
+@media (pointer: coarse) {
+  .pr-input, .st-input, .lh-input, .lh-select, .jobs-search, .profile-input, .profile-select,
+  .np-time, .sv-text, .mha-search, .vh-cutoff-input, .vh-corr-input, .activity-select,
+  .squad-select, .ar-invite-email, .ar-select, .ap-input, .sa-input, .roster-domain-input,
+  .roster-search, .status-select, .fbp-input, .an-input, .ms-head select, .mh-modal-input,
+  .mha-input, .sch-input, .rp-input, .ma-input, .jobs-input, .gate-input, .squad-input, .sop-input,
+  .roster-holder-add select {
+    font-size: 16px !important;
+  }
+}
+
+/* A dialog panel takes focus itself when it has no field to start in
+   (src/Dialog.jsx); the panel is not a control, so it draws no ring. */
+[role="dialog"][tabindex="-1"]:focus { outline: none; }

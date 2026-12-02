@@ -3,6 +3,7 @@
 // blocks, per day, with Now and Next on top. Reminders: 10 minutes before an
 // assigned station and 15 before a car leaves (0043, pg_cron + send-push).
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { visiblePoll } from './visiblePoll'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from './supabase'
 import { isSchemaMissing } from './schemaMissing'
@@ -65,7 +66,7 @@ export default function MySchedulePage({ session }) {
       loadedAt: Date.now(),
     })
   }, [comp, uid])
-  useEffect(() => { load(); const t = setInterval(load, 2 * 60e3); return () => clearInterval(t) }, [load])
+  useEffect(() => { load(); return visiblePoll(load, 2 * 60e3) }, [load])
 
   const days = useMemo(() => (comp && data ? buildDays({ competition: comp, events: data.events, shifts: data.shifts, rides: data.rides }) : []), [comp, data])
   const dayKey = params.get('day') && days.some((d) => d.key === params.get('day')) ? params.get('day') : defaultDay(days, now)

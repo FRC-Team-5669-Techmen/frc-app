@@ -84,6 +84,25 @@ describe('api/tba.js', () => {
   it('refuses anything that is not an event key or a team and year, before any fetch', async () => {
     for (const q of [{ event: '../admin' }, { event: '2026cabl/../../x' }, { event: 'https://evil' }, { team: 'abc' }, {}]) expect((await call(q)).code, JSON.stringify(q)).toBe(400)
   })
+  it('refuses a cache-busting extra name, a repeated name and an odd detail before any fetch', async () => {
+    // The CDN keys its shared answer on the whole query string, so each of
+    // these would otherwise be a fresh cold read of the event's match pages.
+    for (const q of [{ event: '2026cabl', x: '1' }, { event: '2026cabl', detail: '1', _: '9' }, { event: ['2026cabl', '2026cabl'] }, { event: '2026cabl', detail: '2' }, { team: '5669', year: '2026', v: '1' }]) {
+      const r = await call(q)
+      expect(r.code, JSON.stringify(q)).toBe(400)
+      expect(r.headers['Cache-Control'], JSON.stringify(q)).toBeUndefined()
+    }
+  })
+  it('the plain event query still reads the page and is cached (positive control)', async () => {
+    const real = globalThis.fetch
+    globalThis.fetch = async url => new Response(String(url).endsWith('/event/2026cabl') ? EVENT : '', { status: String(url).endsWith('/event/2026cabl') ? 200 : 404 })
+    try {
+      const r = await call({ event: '2026cabl' })
+      expect(r.code).toBe(200)
+      expect(r.headers['Cache-Control']).toContain('s-maxage=60')
+      expect(JSON.parse(r.body).teams).toHaveLength(42)
+    } finally { globalThis.fetch = real }
+  })
 })
 
 describe('eventLink', () => {

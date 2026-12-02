@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { CATEGORIES, DEFAULT_CATEGORY, categoryLabel, categoryColor } from './categories'
@@ -299,7 +300,7 @@ function CorrectionModal({ entry, onClose, onSubmitted }) {
 
   return (
     <div className="lh-modal-backdrop" onClick={onClose}>
-      <div className="lh-modal" onClick={e => e.stopPropagation()}>
+      <DialogPanel className="lh-modal" onClose={onClose}>
         <div className="lh-modal-head">
           <h2 className="lh-modal-title">Request correction</h2>
           <button className="lh-modal-close" onClick={onClose} aria-label="Close">×</button>
@@ -354,7 +355,7 @@ function CorrectionModal({ entry, onClose, onSubmitted }) {
             {busy ? 'Sending…' : 'Submit request'}
           </button>
         </div>
-      </div>
+      </DialogPanel>
     </div>
   )
 }
