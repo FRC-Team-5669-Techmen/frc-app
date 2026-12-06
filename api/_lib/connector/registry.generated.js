@@ -4030,7 +4030,9 @@ export default {
     }
    ],
    "writes": false,
-   "gates": [],
+   "gates": [
+    "is_staff"
+   ],
    "called_from": [
     "src/RostersPage.jsx"
    ],
