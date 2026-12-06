@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSchemaMissing } from '../schemaMissing'
 import { writeVia } from '../writeVia'
-import { DEFAULT_BLOCK, onShift, upNext, upNextText, nextNow, matchNumber, fieldMatch, effectiveNow } from './shifts'
+import { DEFAULT_BLOCK, onShift, upNext, upNextText, nextNow, matchNumber, liveField, effectiveNow } from './shifts'
 
 // The shared "now" match number (0030). Everyone sees whose shift is on even
 // when the event runs late. It follows The Blue Alliance by itself (the first
-// qualification without a posted score, shifts.fieldMatch); a lead's number
+// qualification without a posted score, shifts.fieldMatch), or, when the
+// event queues with Nexus, the match on the field (shifts.liveField); a lead's number
 // wins only while it is ahead of the field (shifts.effectiveNow), so a lead
 // only steps in when scores are slow to post. Before 0030 is pasted the panel
 // says so and nothing else changes.
 const DRAFT = 'scouting-now-v1'
 const BLOCKS = [6, 8, 10, 12, 15, 20]
 
-export default function ShiftNow({ client, store, uid, eventId, records, manager, online, memberName, nameFor, schedule }) {
+export default function ShiftNow({ client, store, uid, eventId, records, manager, online, memberName, nameFor, schedule, queue }) {
   const [now, setNow] = useState(null), [state, setState] = useState('loading')
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [setTo, setSetTo] = useState('')
   const alive = useRef(true)
@@ -46,7 +47,7 @@ export default function ShiftNow({ client, store, uid, eventId, records, manager
   }
 
   if (state === 'missing') return <section className="sc-card sc-now" aria-label="Current match"><span className="sc-eyebrow">Match-number shifts</span><p className="sc-help">The shared current match starts when migration 0030 is pasted. Assignments still work by match.</p></section>
-  const field = fieldMatch(schedule)
+  const { match: field, via } = liveField(schedule, queue)
   const { match: current, source } = effectiveNow(Number.isInteger(now?.match_number) ? now.match_number : null, field)
   const setValue = setTo === '' ? null : Number(setTo)
   const setTooLow = field !== null && Number.isInteger(setValue) && setValue < field
@@ -56,7 +57,7 @@ export default function ShiftNow({ client, store, uid, eventId, records, manager
   const names = list => list.map(s => `${memberName(s.id)} (${s.count})`).join(', ')
   return <section className="sc-card sc-now" aria-label="Current match">
     <div className="sc-now-head">
-      <div><span className="sc-eyebrow">Now on the field</span><div className="sc-now-match" aria-live="polite">{current ? `Q${current}` : 'Not started'}</div><span className={`sc-now-source sc-now-source-${source ?? 'none'}`}>{source === 'field' ? 'Automatic, from The Blue Alliance' : source === 'lead' ? (field !== null ? `Set by a lead, ahead of the field (Q${field})` : 'Set by a lead') : schedule?.length ? 'Starts by itself when the first score posts' : 'Set by a lead once matches start'}</span></div>
+      <div><span className="sc-eyebrow">Now on the field</span><div className="sc-now-match" aria-live="polite">{current ? `Q${current}` : 'Not started'}</div><span className={`sc-now-source sc-now-source-${source ?? 'none'}`}>{source === 'field' ? (via === 'nexus' ? <>Automatic, from the field queue (<a href="https://frc.nexus" target="_blank" rel="noreferrer">Nexus</a>){Number.isInteger(queue?.nowQueuing) && queue.nowQueuing > current ? `, Q${queue.nowQueuing} queuing` : ''}</> : 'Automatic, from The Blue Alliance') : source === 'lead' ? (field !== null ? `Set by a lead, ahead of the field (Q${field})` : 'Set by a lead') : schedule?.length ? 'Starts by itself when the first score posts' : 'Set by a lead once matches start'}</span></div>
       <div className="sc-now-block"><span className="sc-eyebrow">Shift</span><strong>{shift.block ? shift.block.label : `Blocks of ${size}`}</strong></div>
     </div>
     {mine ? <p className={`sc-now-you${mine.inMatches <= 2 ? ' sc-now-soon' : ''}`} role="status">{upNextText(mine)}{mine.role === 'super' ? ` · super scout, ${mine.rows[0].payload?.alliance ?? ''} alliance` : ` · team ${mine.rows.map(r => r.team_number).join(', ')}${nameFor?.(mine.rows[0].team_number) ? ` ${nameFor(mine.rows[0].team_number)}` : ''}`}</p>

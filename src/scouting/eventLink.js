@@ -135,3 +135,42 @@ export function useEventFeed(comp, savedKey = '', { detail = false } = {}) {
 
   return { key, auto: !savedKey && !!autoKey, feed, error, loading }
 }
+
+const QUEUE_MS = 20e3
+/**
+ * The field's live queue from Nexus (/api/nexus), or null. Only events that
+ * queue with Nexus have one, and only while NEXUS_API_KEY is set on the
+ * server; any other answer is null and scouting keeps reading scores. Polls
+ * once on open, then every 20 seconds while the competition is on and the
+ * page is visible.
+ * Returns { onField, nowQueuing, asOf } (qualification match numbers).
+ */
+export function useFieldQueue(key, comp) {
+  const [queue, setQueue] = useState(null)
+  useEffect(() => {
+    setQueue(null)
+    if (!key) return
+    let live = true, off = false
+    const pull = () => {
+      if (off || (typeof navigator !== 'undefined' && navigator.onLine === false)) return
+      fetch(`/api/nexus?event=${encodeURIComponent(key)}`, { headers: { accept: 'application/json' } })
+        .then(async r => {
+          const body = (r.headers.get('content-type') ?? '').includes('json') ? await r.json() : null
+          if (!live) return
+          // Not set up here, or this event does not queue with Nexus: stop asking.
+          if (r.status === 503 || r.status === 404 || !body) { off = true; setQueue(null); return }
+          if (!r.ok) return
+          setQueue({ onField: Number.isInteger(body.on_field) ? body.on_field : null, nowQueuing: Number.isInteger(body.now_queuing) ? body.now_queuing : null, asOf: body.as_of ?? null })
+        })
+        .catch(() => {})
+    }
+    const on = () => {
+      const t = Date.now(), s = Date.parse(comp?.starts_at ?? ''), e = Date.parse(comp?.ends_at ?? comp?.starts_at ?? '')
+      return Number.isFinite(s) && t >= s - DAY && t <= e + DAY
+    }
+    pull()
+    const timer = setInterval(() => { if (on() && document.visibilityState === 'visible') pull() }, QUEUE_MS)
+    return () => { live = false; clearInterval(timer) }
+  }, [key, comp?.starts_at, comp?.ends_at])
+  return queue
+}

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { assignmentFingerprint, parseSchedule, planAssignments, scheduleText, validateSchedule, PAIR_MIN } from './schedule'
 import { shiftBlocks, blockRange, matchNumber, DEFAULT_BLOCK } from './shifts'
-import { autoPlanConfig, plannerMatches } from './autoPlan'
+import { autoPlanConfig, plannerMatches, crewUnavailable } from './autoPlan'
+import { writeVia } from '../writeVia'
 
 const initial = { text: '', matches: [], scouts: [], unavailable: {}, targets: '', start: '0', end: '', mode: 'live', source: 'manual', fetchedAt: null, coverage: 'auto', supers: [], superPer: '0', blockSize: String(DEFAULT_BLOCK) }
 export default function SchedulePlanner({ store, uid, eventId, members, records, imported, onSaveBatch, client, schedule }) {
@@ -46,9 +47,14 @@ export default function SchedulePlanner({ store, uid, eventId, members, records,
     setError(''); setPreview(null)
     try {
       const matches = plan.matches.length ? validateSchedule(plan.matches) : parseSchedule(plan.text)
-      const row = id => ({ id, unavailable: (plan.unavailable[id] || '').split(/[\s,;]+/).filter(Boolean) })
       const supers = (plan.supers ?? []).filter(id => members.some(m => m.id === id))
-      const scoutRows = plan.scouts.filter(id => members.some(m => m.id === id) && !supers.includes(id)).map(row)
+      const robotIds = plan.scouts.filter(id => members.some(m => m.id === id) && !supers.includes(id))
+      // Crews from "Plan it for me" rest outside their own shifts; a scout
+      // list changed since then drops the crews (press it again to rebuild).
+      const off = crewUnavailable(plan.crews, matches, robotIds) ?? {}
+      if (plan.crews && !crewUnavailable(plan.crews, matches, robotIds)) setAutoNotes(['The scouts changed since Plan it for me, so this preview has no crew breaks. Press Plan it for me again to rebuild the crews.'])
+      const row = id => ({ id, unavailable: [...(plan.unavailable[id] || '').split(/[\s,;]+/).filter(Boolean), ...(off[id] ?? [])] })
+      const scoutRows = robotIds.map(row)
       if (plan.targets.trim() && plan.targets.split(/[\s,;]+/).filter(Boolean).some(t => !/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 99999)) throw new Error('Use team numbers separated by commas for target teams.')
       const result = planAssignments({ matches, scouts: scoutRows, records, start: Number(plan.start), end: plan.end === '' ? undefined : Number(plan.end), mode: plan.mode, coverage: plan.coverage ?? 'auto', supers: supers.map(row), superPerAlliance: Number(plan.superPer ?? 0), teams: plan.targets.split(/[\s,;]+/).filter(Boolean).map(Number) })
       setPreview(result)
@@ -60,7 +66,13 @@ export default function SchedulePlanner({ store, uid, eventId, members, records,
     setBusy(true); setError('')
     try {
       await onSaveBatch(preview.proposals)
-      if (alive.current) { setStatus(`${preview.proposals.length} assignments saved locally. Each server result appears in Sync status.`); setPreview(null) }
+      // Crew shifts line up with the Now panel's blocks, so "who is on shift" names one crew.
+      let blockNote = ''
+      if (config.crews?.size && client && eventId) {
+        const r = await writeVia(client, 'scouting_now_set', { p_event: eventId, p_match: null, p_delta: null, p_block: config.crews.size }).catch(e => ({ error: e }))
+        blockNote = r?.error ? ' The Now panel\'s shift size was not changed; set Block to 6 there.' : ` The Now panel shows shifts of ${config.crews.size}.`
+      }
+      if (alive.current) { setStatus(`${preview.proposals.length} assignments saved locally. Each server result appears in Sync status.${blockNote}`); setPreview(null) }
     } catch (e) { if (alive.current) setError(e.message || 'The plan could not be saved.') }
     finally { if (alive.current) setBusy(false) }
   }
@@ -74,7 +86,7 @@ export default function SchedulePlanner({ store, uid, eventId, members, records,
     <div><h3>Plan a scouting shift</h3><p className="sc-help">One tap plans the rest of the event, or choose a shift block by match number, the robot scouts and any super scouts, then review the rotation. Existing assignments and observations are kept. A scout gets at most one robot per match; lighter workloads go first. With 12 or more robot scouts, Auto puts two on every robot.</p></div>
     <div className="sc-autoplan">
       <button type="button" className="sc-primary" disabled={!ready || busy} onClick={planForMe}>Plan it for me</button>
-      <p className="sc-help">{plannerMatches(schedule).length ? `Uses The Blue Alliance schedule (${plannerMatches(schedule).length} qualification matches) from the first match without a score, and the role board's scouts. Change anything below, then preview again.` : 'Fills the scouts from the role board. The schedule fills itself once The Blue Alliance posts it.'}</p>
+      <p className="sc-help">{plannerMatches(schedule).length ? `Uses The Blue Alliance schedule (${plannerMatches(schedule).length} qualification matches) from the first match without a score, and the role board's scouts, split into crews that take 45-minute shifts with breaks. Change anything below, then preview again.` : 'Fills the scouts from the role board, in crews that take turns. The schedule fills itself once The Blue Alliance posts it.'}</p>
       {autoNotes.length > 0 && <ul className="sc-autoplan-notes">{autoNotes.map(n => <li key={n}>{n}</li>)}</ul>}
     </div>
     <fieldset disabled={!ready || busy} className="sc-planner-fields">

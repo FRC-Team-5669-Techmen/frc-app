@@ -558,6 +558,23 @@ export default {
       t.check('Follow the field hands it back: Q41, automatic, and the button goes away', (await t.page.locator('.sc-now-source').textContent()).includes('Automatic') && (await t.page.getByRole('button', { name: 'Follow the field', exact: true }).count()) === 0)
       await t.shot('now-follow-field')
 
+      // The field queue (Nexus) runs ahead of posted scores: with Q43 on the
+      // field it shows Q43 and says so, links frc.nexus, and names the match queuing.
+      t.as('field queue from Nexus')
+      await t.evaluate(() => localStorage.setItem('fx:nexus', '43'))
+      await t.open(ROUTE, { persona: 'mentor', mig: 'all', ready: '.sc-wrap' })
+      await t.page.waitForFunction(() => /Q43/.test(document.querySelector('.sc-now-match')?.textContent ?? ''))
+      const src = await t.page.locator('.sc-now-source').textContent()
+      t.check('with the queue the panel shows the match ON the field (Q43, ahead of the scores at Q41)', src.includes('field queue') && src.includes('Q45 queuing'), src)
+      t.eq('the source links back to frc.nexus, as Nexus asks', await t.page.locator('.sc-now-source a[href="https://frc.nexus"]').count(), 1)
+      t.check('the event strip agrees: Qualification 43 on the field', ((await t.page.locator('[data-next-coverage]').textContent()) ?? '').includes('On the field: Qualification 43'))
+      await t.evaluate(() => document.querySelector('.sc-now')?.scrollIntoView({ block: 'center' }))
+      await t.shot('now-nexus-queue', { full: false })
+      await t.evaluate(() => localStorage.removeItem('fx:nexus'))
+      await t.open(ROUTE, { persona: 'mentor', mig: 'all', ready: '.sc-wrap' })
+      await t.page.waitForFunction(() => /Q41/.test(document.querySelector('.sc-now-match')?.textContent ?? ''))
+      t.check('positive control: without the queue it is back on the scores (Q41, The Blue Alliance)', (await t.page.locator('.sc-now-source').textContent()).includes('Automatic, from The Blue Alliance'))
+
       // Plan it for me: The Blue Alliance's schedule from the first unscored
       // match, scouts from the role board, a full preview in one tap.
       t.as('plan it for me')
@@ -566,6 +583,7 @@ export default {
       await t.waitText('Review before assigning')
       const notes = await t.page.locator('.sc-autoplan-notes').textContent()
       t.check('the plan starts at qm41, the first match without a score', notes.includes('starting at qm41'), notes)
+      t.check('the plan names its crews or says why there are no breaks yet', /crews take turns|No breaks yet/.test(notes), notes)
       const keys = await t.evaluate(() => [...document.querySelectorAll('.sc-preview ol li')].map(li => /^qm(\d+)/.exec(li.textContent)?.[1]).filter(Boolean).map(Number))
       t.check(`it proposes assignments (${keys.length}) and every one is qm41 or later`, keys.length > 0 && keys.every(n => n >= 41), keys.slice(0, 12).join(','))
       t.eq('no assignment lands on a match the field already scored (0 of them, against the qm41+ count above)', keys.filter(n => n < 41).length, 0)

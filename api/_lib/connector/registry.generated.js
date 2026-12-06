@@ -15,7 +15,7 @@ export default {
   "excluded_functions": 12,
   "tools": 52,
   "edge_functions": 8,
-  "routes": 2,
+  "routes": 3,
   "table_writes": 0,
   "table_writes_by_op": {},
   "table_write_files": 0,
@@ -7281,6 +7281,7 @@ export default {
    "writes": true,
    "gates": [],
    "called_from": [
+    "src/scouting/SchedulePlanner.jsx",
     "src/scouting/ShiftNow.jsx"
    ],
    "describe": "Set or bump the current match number (and optionally the shift block size) for an event. (A change: asks first.)",
@@ -11132,6 +11133,10 @@ export default {
   {
    "file": "api/discord-week-ahead.js",
    "excluded": "the Sunday Discord schedule post, run by the Vercel cron with its own secret; not a person's action"
+  },
+  {
+   "file": "api/nexus.js",
+   "excluded": "a read-only proxy of the Nexus field queue for one event (2026-12-06); writes nothing and reads no team data, so it is not an action"
   },
   {
    "file": "api/tba.js",

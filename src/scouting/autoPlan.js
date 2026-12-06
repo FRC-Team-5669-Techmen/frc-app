@@ -11,10 +11,64 @@
 //              none, every eligible scout except the drive team (Mr. Pina's
 //              rotation rule: everyone but the drive team scouts, roleRules.js)
 //
+//   crews      scouts split into crews that take turns: a crew scouts a
+//              6-match shift (about 45 minutes), then rests while the others
+//              scout. Research, 2026-12-06: 1678 Citrus Circuits ran 45-minute
+//              shifts with required breaks (2019 scouting whitepaper); the
+//              Chief Delphi schedule generator rotates a scout out after 4
+//              matches in a row and never allows more than 8; a team whose
+//              scouted share rose from 12% to 97% did it by lengthening breaks.
+//              Before this, the planner spread everyone over every match, so
+//              nobody ever got a real break.
+//
 // Choices a lead already made in the planner (scouts picked, a pasted
 // schedule with no Blue Alliance one to replace it) are kept.
 import { DRIVE_TEAM } from '../roleRules.js'
 import { statusOf } from '../roleBoard.js'
+import { PAIR_MIN } from './schedule.js'
+import { matchNumber } from './shifts.js'
+
+/** Matches in one crew shift: about 45 minutes at a 7 to 8 minute cycle. */
+export const SHIFT_MATCHES = 6
+
+/**
+ * Split robot scouts into crews that take turns.
+ * ids: robot scout ids in order; coverage: the planner's 'auto' | 'single' | 'pairs'.
+ * Returns { coverage, perRobot, groups: [[id]] }: one group means no breaks are possible.
+ * 'auto' keeps breaks first: pairs only when two full crews of pairs (24+) exist.
+ */
+export function crewPlan(ids, coverage = 'auto') {
+  const n = ids.length
+  const perRobot = coverage === 'pairs' ? 2 : coverage === 'single' ? 1 : n >= 2 * 6 * 2 ? 2 : 1
+  const count = Math.max(1, Math.floor(n / (6 * perRobot)))
+  const groups = Array.from({ length: count }, () => [])
+  ids.forEach((id, i) => groups[i % count].push(id))
+  const resolved = coverage === 'auto' ? (perRobot === 2 ? 'pairs' : n >= PAIR_MIN ? 'single' : 'auto') : coverage
+  return { coverage: resolved, perRobot, groups }
+}
+
+/** Which crew scouts qualification match n: shifts line up with the Now panel's blocks (Q1-6, Q7-12, ...). */
+export function crewFor(n, count, size = SHIFT_MATCHES) {
+  return Number.isInteger(n) && n >= 1 && count >= 1 ? Math.floor((n - 1) / size) % count : null
+}
+
+/**
+ * The matches each crew member is off duty for: { [id]: [match key] }.
+ * crews: { size, groups } from a plan; matches: [{ key }]. Playoff and
+ * practice keys have no crew and stay open to everyone. Null when the plan
+ * has no crews, or the scouts on the planner no longer match them.
+ */
+export function crewUnavailable(crews, matches, scoutIds) {
+  if (!crews?.groups?.length || crews.groups.length < 2) return null
+  const inCrews = crews.groups.flat()
+  if (scoutIds && (scoutIds.length !== inCrews.length || scoutIds.some(id => !inCrews.includes(id)))) return null
+  const out = {}
+  crews.groups.forEach((group, g) => {
+    const off = (matches ?? []).filter(m => { const c = crewFor(matchNumber(m.key), crews.groups.length, crews.size); return c !== null && c !== g }).map(m => m.key)
+    for (const id of group) out[id] = off
+  })
+  return out
+}
 
 /** Planner matches ({ key, teams }) from an eventLink schedule; matches with no teams yet are left out. */
 export function plannerMatches(schedule) {
@@ -76,6 +130,18 @@ export function autoPlanConfig({ config, schedule, members, board, now = new Dat
     const supers = new Set(config.supers ?? [])
     next = { ...next, scouts: s.ids.filter(id => !supers.has(id)) }
     notes.push(`Robot scouts: ${SCOUT_REASON[s.reason]} (${next.scouts.length}).`)
+  }
+  const robotIds = (next.scouts ?? []).filter(id => eligible.has(id) && !(next.supers ?? []).includes(id))
+  const crew = crewPlan(robotIds, config.coverage ?? 'auto')
+  const nameOf = id => { const m = (members ?? []).find(x => x.id === id); return m?.nickname || m?.full_name || 'a scout' }
+  if (crew.groups.length > 1) {
+    const rest = (crew.groups.length - 1) * SHIFT_MATCHES
+    next = { ...next, coverage: crew.coverage, blockSize: String(SHIFT_MATCHES), crews: { size: SHIFT_MATCHES, groups: crew.groups } }
+    notes.push(`${crew.groups.length} crews take turns: each scouts ${SHIFT_MATCHES} matches (about 45 minutes), then rests for ${rest}. ${crew.perRobot === 2 ? 'Two scouts watch every robot.' : 'One scout per robot.'}`)
+    crew.groups.forEach((g, i) => notes.push(`Crew ${i + 1}: ${g.map(nameOf).join(', ')}.`))
+  } else {
+    next = { ...next, crews: null }
+    notes.push(`No breaks yet: crews need at least ${6 * 2 * crew.perRobot} robot scouts (${robotIds.length} now), so everyone scouts until more join.`)
   }
   return { config: next, notes, error: null }
 }

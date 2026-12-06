@@ -123,6 +123,20 @@ export function fieldMatch(schedule) {
 }
 
 /**
+ * The field's match from both live sources: Nexus's queue (the match ON the
+ * field right now, when the event queues with Nexus) and The Blue Alliance's
+ * scores (fieldMatch, a few minutes behind). The later of the two wins, so a
+ * stale queue never pulls the panel backwards.
+ * Returns { match, via: 'nexus' | 'tba' | null }.
+ */
+export function liveField(schedule, queue) {
+  const tba = fieldMatch(schedule)
+  const onField = Number.isInteger(queue?.onField) && queue.onField >= 1 && queue.onField <= MAX_MATCH ? queue.onField : null
+  if (onField !== null && (tba === null || onField >= tba)) return { match: onField, via: 'nexus' }
+  return { match: tba, via: tba === null ? null : 'tba' }
+}
+
+/**
  * The shared current match everyone sees. The field (The Blue Alliance) runs
  * it by itself; a lead's number wins only while it is AHEAD of the field,
  * because scores post a few minutes after a match ends. Once the field

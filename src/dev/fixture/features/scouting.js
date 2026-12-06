@@ -158,6 +158,14 @@ export default {
       return ok({ event_key: '2026cabl', title: 'Beach Blitz presented by the Gene Haas Foundation (2026)', start: null, end: null,
         teams: r.teams.map(t => ({ team_number: t.team_number, payload: { name: t.payload.name, source: 'tba' } })), matches: r.matches, alliances: [], fetched_at: r.fetched_at, source: 'tba-pages' })
     },
+    // api/nexus.js: the field queue. Off (not configured) unless a spec sets
+    // localStorage 'fx:nexus' to the qualification match on the field.
+    'api-nexus': ({ body }) => {
+      let n = null
+      try { n = Number(globalThis.localStorage?.getItem('fx:nexus') ?? '') || null } catch { /* no storage */ }
+      if (!n) return fail('Nexus is not configured.', '503')
+      return ok({ event_key: body?.event, on_field: n, now_queuing: n + 2, as_of: new Date().toISOString(), source: 'nexus' })
+    },
     'scouting-import': ({ body, persona, now }) => {
       if (!persona || persona.isParent) return fail('Not permitted.', '42501')
       // A roster import answers only for 2026cabl, with the pick board's TBA
