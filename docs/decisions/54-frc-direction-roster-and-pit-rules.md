@@ -2,7 +2,11 @@
 - Raised: 2026-11-06 by job codex-frc-direction, auditing the requests from 2026-09-30 through 2026-10-28.
 - Status: open
 - Default if nobody decides: Automatic participation folding stays OFF. Keep the existing handbook standing evaluation and admin-confirmed removal. Event assignments remain staff decisions. The 0051 mentor-only advisory option below is built; it never blocks or automatically applies assignments. No strength designation is seeded.
-- Decided: --
+- Decided: 2026-12-06, question 1 only: Mr. Pina chose to LEAVE AUTOMATIC FOLDING OFF. Questions 2 and 3 stay open under the default.
+
+## Question 1 answered (2026-12-06)
+
+Asked on a card with the live numbers: weekly standing checks have been held by the 0044 mass-change hold since Nov 2 (24 of 38 active members under 2 h/week), and a held run saves nothing, so switching folding on would fold nobody until the hold clears. He chose "Leave folding off." The switch stays OFF; do not ask again unless he raises it.
 
 ## What is actually true right now
 

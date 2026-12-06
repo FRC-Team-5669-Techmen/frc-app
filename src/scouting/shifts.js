@@ -108,3 +108,31 @@ export function nextNow(current, { delta, set } = {}) {
   const value = Number.isInteger(set) ? set : base + (Number.isInteger(delta) ? delta : 0)
   return Math.max(0, Math.min(MAX_MATCH, value))
 }
+
+/**
+ * The qualification match on the field, read from The Blue Alliance's
+ * schedule (eventLink.scheduleFrom): the first one without a posted score,
+ * once at least one has a score. Null before the first score is posted (the
+ * event has not started) or with no schedule. After the last qualification
+ * is scored it stays on the last one.
+ */
+export function fieldMatch(schedule) {
+  const quals = (schedule ?? []).filter(m => Number.isInteger(m?.n) && m.n >= 1 && m.n <= MAX_MATCH)
+  if (!quals.some(m => m.played)) return null
+  return (quals.find(m => !m.played) ?? quals.at(-1)).n
+}
+
+/**
+ * The shared current match everyone sees. The field (The Blue Alliance) runs
+ * it by itself; a lead's number wins only while it is AHEAD of the field,
+ * because scores post a few minutes after a match ends. Once the field
+ * catches up, the field takes over again, so a lead never has to undo a set.
+ * Returns { match, source: 'field' | 'lead' | null }.
+ */
+export function effectiveNow(stored, field) {
+  const lead = Number.isInteger(stored) && stored >= 1 ? stored : null
+  const auto = Number.isInteger(field) && field >= 1 ? field : null
+  if (auto === null) return { match: lead, source: lead === null ? null : 'lead' }
+  if (lead !== null && lead > auto) return { match: lead, source: 'lead' }
+  return { match: auto, source: 'field' }
+}

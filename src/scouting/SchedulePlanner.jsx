@@ -1,13 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { assignmentFingerprint, parseSchedule, planAssignments, scheduleText, validateSchedule, PAIR_MIN } from './schedule'
 import { shiftBlocks, blockRange, matchNumber, DEFAULT_BLOCK } from './shifts'
+import { autoPlanConfig, plannerMatches } from './autoPlan'
 
 const initial = { text: '', matches: [], scouts: [], unavailable: {}, targets: '', start: '0', end: '', mode: 'live', source: 'manual', fetchedAt: null, coverage: 'auto', supers: [], superPer: '0', blockSize: String(DEFAULT_BLOCK) }
-export default function SchedulePlanner({ store, uid, eventId, members, records, imported, onSaveBatch }) {
+export default function SchedulePlanner({ store, uid, eventId, members, records, imported, onSaveBatch, client, schedule }) {
   const [config, setConfig] = useState(initial)
   const [ready, setReady] = useState(false), [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState(null), [error, setError] = useState(''), [status, setStatus] = useState('Loading saved schedule…')
   const [loadAttempt, setLoadAttempt] = useState(0)
+  const [board, setBoard] = useState(null), [autoNotes, setAutoNotes] = useState([])
   const writes = useRef(Promise.resolve()), alive = useRef(true), sequence = useRef(0)
   useEffect(() => {
     alive.current = true
@@ -18,6 +20,14 @@ export default function SchedulePlanner({ store, uid, eventId, members, records,
     }).catch(e => { if (alive.current) { setError(`Your planner draft could not be read. Retry before editing. ${e.message || ''}`); setStatus('Planner draft could not be loaded.'); setReady(false) } })
     return () => { alive.current = false }
   }, [store, uid, eventId, loadAttempt])
+  // The role board says who is a scout and who drives (autoPlan.suggestScouts).
+  // A board that cannot be read only means the suggestion falls back to everyone.
+  useEffect(() => {
+    if (!client || !eventId) return
+    let live = true
+    client.rpc('role_board', { p_event: eventId }).then(r => { if (live && !r.error) setBoard(r.data ?? null) }, () => {})
+    return () => { live = false }
+  }, [client, eventId])
   function change(next) {
     setConfig(next); setPreview(null); setStatus('Saving planner draft…')
     const request = ++sequence.current
@@ -25,15 +35,22 @@ export default function SchedulePlanner({ store, uid, eventId, members, records,
       if (alive.current && request === sequence.current) { setStatus('Planner draft saved on this device.'); setError('') }
     }).catch(e => { if (alive.current && request === sequence.current) { setStatus('Planner draft is not saved.'); setError(e.message) } })
   }
-  function prepare() {
+  function planForMe() {
+    setError(''); setAutoNotes([])
+    const r = autoPlanConfig({ config, schedule, members, board })
+    if (r.error) { setError(r.error); return }
+    change(r.config); setAutoNotes(r.notes); prepare(r.config)
+  }
+  function prepare(cfg) {
+    const plan = cfg?.scouts ? cfg : config
     setError(''); setPreview(null)
     try {
-      const matches = config.matches.length ? validateSchedule(config.matches) : parseSchedule(config.text)
-      const row = id => ({ id, unavailable: (config.unavailable[id] || '').split(/[\s,;]+/).filter(Boolean) })
-      const supers = (config.supers ?? []).filter(id => members.some(m => m.id === id))
-      const scoutRows = config.scouts.filter(id => members.some(m => m.id === id) && !supers.includes(id)).map(row)
-      if (config.targets.trim() && config.targets.split(/[\s,;]+/).filter(Boolean).some(t => !/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 99999)) throw new Error('Use team numbers separated by commas for target teams.')
-      const result = planAssignments({ matches, scouts: scoutRows, records, start: Number(config.start), end: config.end === '' ? undefined : Number(config.end), mode: config.mode, coverage: config.coverage ?? 'auto', supers: supers.map(row), superPerAlliance: Number(config.superPer ?? 0), teams: config.targets.split(/[\s,;]+/).filter(Boolean).map(Number) })
+      const matches = plan.matches.length ? validateSchedule(plan.matches) : parseSchedule(plan.text)
+      const row = id => ({ id, unavailable: (plan.unavailable[id] || '').split(/[\s,;]+/).filter(Boolean) })
+      const supers = (plan.supers ?? []).filter(id => members.some(m => m.id === id))
+      const scoutRows = plan.scouts.filter(id => members.some(m => m.id === id) && !supers.includes(id)).map(row)
+      if (plan.targets.trim() && plan.targets.split(/[\s,;]+/).filter(Boolean).some(t => !/^\d+$/.test(t) || Number(t) < 1 || Number(t) > 99999)) throw new Error('Use team numbers separated by commas for target teams.')
+      const result = planAssignments({ matches, scouts: scoutRows, records, start: Number(plan.start), end: plan.end === '' ? undefined : Number(plan.end), mode: plan.mode, coverage: plan.coverage ?? 'auto', supers: supers.map(row), superPerAlliance: Number(plan.superPer ?? 0), teams: plan.targets.split(/[\s,;]+/).filter(Boolean).map(Number) })
       setPreview(result)
     } catch (e) { setError(e.message) }
   }
@@ -54,7 +71,12 @@ export default function SchedulePlanner({ store, uid, eventId, members, records,
   const blocks = shiftBlocks(lastQual, Number(config.blockSize ?? DEFAULT_BLOCK))
   const stale = preview && preview.fingerprint !== assignmentFingerprint(records)
   return <section className="sc-stack sc-planner" aria-label="Assignment planner">
-    <div><h3>Plan a scouting shift</h3><p className="sc-help">Choose a shift block by match number, the robot scouts and any super scouts, then review the rotation. Existing assignments and observations are kept. A scout gets at most one robot per match; lighter workloads go first. With 12 or more robot scouts, Auto puts two on every robot.</p></div>
+    <div><h3>Plan a scouting shift</h3><p className="sc-help">One tap plans the rest of the event, or choose a shift block by match number, the robot scouts and any super scouts, then review the rotation. Existing assignments and observations are kept. A scout gets at most one robot per match; lighter workloads go first. With 12 or more robot scouts, Auto puts two on every robot.</p></div>
+    <div className="sc-autoplan">
+      <button type="button" className="sc-primary" disabled={!ready || busy} onClick={planForMe}>Plan it for me</button>
+      <p className="sc-help">{plannerMatches(schedule).length ? `Uses The Blue Alliance schedule (${plannerMatches(schedule).length} qualification matches) from the first match without a score, and the role board's scouts. Change anything below, then preview again.` : 'Fills the scouts from the role board. The schedule fills itself once The Blue Alliance posts it.'}</p>
+      {autoNotes.length > 0 && <ul className="sc-autoplan-notes">{autoNotes.map(n => <li key={n}>{n}</li>)}</ul>}
+    </div>
     <fieldset disabled={!ready || busy} className="sc-planner-fields">
       {imported?.matches?.length > 0 && <button type="button" onClick={() => change({ ...config, matches: imported.matches, text: scheduleText(imported.matches), start: '0', end: '', source: `TBA ${imported.event_key}`, fetchedAt: imported.fetched_at })}>Use imported schedule ({imported.matches.length} matches)</button>}
       <label>Match schedule<textarea aria-label="Match schedule" rows={5} maxLength={150000} value={config.text} placeholder={'qm1, 5669, 4414, 254, 1678, 3476, 330\nqm2, 987, 973, 696, 3309, 589, 114'} onChange={e => change({ ...config, text: e.target.value, matches: [], source: 'manual', fetchedAt: null, start: '0', end: '' })} /></label>
@@ -69,7 +91,7 @@ export default function SchedulePlanner({ store, uid, eventId, members, records,
       {Number(config.superPer ?? 0) > 0 && <fieldset className="sc-choice"><legend>Super scouts (qualitative only, not robot scouts)</legend><div className="sc-choice-options">{members.map(m => <button key={m.id} type="button" aria-pressed={(config.supers ?? []).includes(m.id)} onClick={() => { const supers = config.supers ?? []; change({ ...config, supers: supers.includes(m.id) ? supers.filter(id => id !== m.id) : [...supers, m.id], scouts: config.scouts.filter(id => id !== m.id) }) }}>{name(m.id)}</button>)}</div></fieldset>}
       <p className="sc-help">{config.scouts.filter(id => !(config.supers ?? []).includes(id)).length} robot scouts selected{Number(config.superPer ?? 0) > 0 ? ` · ${(config.supers ?? []).length} super scouts` : ''}. {config.scouts.length >= PAIR_MIN ? 'Enough for two per robot.' : `Two per robot needs ${PAIR_MIN}.`}</p>
       {[...new Set([...config.scouts, ...(Number(config.superPer ?? 0) > 0 ? config.supers ?? [] : [])])].filter(id => members.some(m => m.id === id)).map(id => <label key={id}>Unavailable matches for {name(id)}<input value={config.unavailable[id] || ''} maxLength={4000} placeholder="For example: qm3, qm4" onChange={e => change({ ...config, unavailable: { ...config.unavailable, [id]: e.target.value } })} /></label>)}
-      <button type="button" onClick={prepare}>Preview assignment plan</button>
+      <button type="button" onClick={() => prepare()}>Preview assignment plan</button>
     </fieldset>
     {error && <p role="alert" className="sc-error">{error}</p>}<p role="status" className="sc-help">{status}</p>
     {!ready && error && <button onClick={() => { setError(''); setStatus('Loading saved schedule…'); setLoadAttempt(value => value + 1) }}>Retry loading planner draft</button>}

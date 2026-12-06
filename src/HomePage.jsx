@@ -371,7 +371,7 @@ export default function HomePage({ session, hasRole = () => false }) {
           </section>
 
           {/* Shop */}
-          <Link to="/schedule" className="mb-tile mb-link-tile">
+          <Link to="/schedule" className="mb-tile mb-link-tile mb-shop">
             <span className="mb-tile-eyebrow">Shop</span>
             {shop ? (
               <>

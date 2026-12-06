@@ -55,7 +55,10 @@
 
 @media (min-width: 960px) {
   .mb-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .mb-you  { grid-column: span 2; }
+  /* YOU holds two rows; Shop and Next Up stack beside it at half its height,
+     so neither stretches into an empty card (2026-12-06). */
+  .mb-you  { grid-column: span 2; grid-row: span 2; }
+  .mb-you ~ .mb-shop, .mb-you ~ .mb-next { grid-column: span 2; }
 }
 
 /* ── Base tile ── */

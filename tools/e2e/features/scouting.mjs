@@ -534,7 +534,51 @@ export default {
     })
 
     await t.step('match-number shifts, super scouts and practice without an event (0030, ledger 0022)', async () => {
+      // With The Blue Alliance's feed the field runs the current match (Q41:
+      // the stand-in has 40 of 60 scored) and the stored Q3 is behind it.
+      t.as('field runs it')
+      await t.open(ROUTE, { persona: 'student', mig: 'all', reset: true, ready: '.sc-wrap' })
+      await t.page.waitForFunction(() => /Q41/.test(document.querySelector('.sc-now-match')?.textContent ?? ''))
+      t.check('with a feed the panel follows the field: Q41, marked automatic', (await t.page.locator('.sc-now-match').textContent()).includes('Q41') && (await t.page.locator('.sc-now-source').textContent()).includes('Automatic, from The Blue Alliance'))
+      t.eq('the stored lead number (Q3) is not shown while the field is ahead of it', (await t.page.locator('.sc-now-match').textContent()).includes('Q3'), false)
+      t.as('manager overrides ahead of the field')
+      await t.open(ROUTE, { persona: 'mentor', mig: 'all', ready: '.sc-wrap' })
+      await t.page.waitForFunction(() => /Q41/.test(document.querySelector('.sc-now-match')?.textContent ?? ''))
+      t.eq('-1 is off while the field runs it', await t.page.getByRole('button', { name: 'Back one match', exact: true }).isDisabled(), true)
+      await t.page.locator('.sc-now-set input').fill('39')
+      t.eq('Set refuses a match the field already scored', await t.page.getByRole('button', { name: 'Set match', exact: true }).isDisabled(), true)
+      await t.press(t.page.getByRole('button', { name: 'Next match', exact: true }))
+      await t.page.waitForFunction(() => window.__fx.rows('scouting_now')[0]?.match_number === 42)
+      await t.page.waitForFunction(() => /Q42/.test(document.querySelector('.sc-now-match')?.textContent ?? ''))
+      t.check('+1 goes one past the field and the panel says a lead set it', (await t.page.locator('.sc-now-match').textContent()).includes('Q42') && (await t.page.locator('.sc-now-source').textContent()).includes('Set by a lead, ahead of the field (Q41)'))
+      await t.shot('now-lead-override')
+      await t.press(t.page.getByRole('button', { name: 'Follow the field', exact: true }))
+      await t.page.waitForFunction(() => window.__fx.rows('scouting_now')[0]?.match_number === 41)
+      await t.page.waitForFunction(() => /Automatic/.test(document.querySelector('.sc-now-source')?.textContent ?? ''))
+      t.check('Follow the field hands it back: Q41, automatic, and the button goes away', (await t.page.locator('.sc-now-source').textContent()).includes('Automatic') && (await t.page.getByRole('button', { name: 'Follow the field', exact: true }).count()) === 0)
+      await t.shot('now-follow-field')
+
+      // Plan it for me: The Blue Alliance's schedule from the first unscored
+      // match, scouts from the role board, a full preview in one tap.
+      t.as('plan it for me')
+      await t.press(t.page.locator('.sc-manage > summary'))
+      await t.press(t.page.getByRole('button', { name: 'Plan it for me', exact: true }))
+      await t.waitText('Review before assigning')
+      const notes = await t.page.locator('.sc-autoplan-notes').textContent()
+      t.check('the plan starts at qm41, the first match without a score', notes.includes('starting at qm41'), notes)
+      const keys = await t.evaluate(() => [...document.querySelectorAll('.sc-preview ol li')].map(li => /^qm(\d+)/.exec(li.textContent)?.[1]).filter(Boolean).map(Number))
+      t.check(`it proposes assignments (${keys.length}) and every one is qm41 or later`, keys.length > 0 && keys.every(n => n >= 41), keys.slice(0, 12).join(','))
+      t.eq('no assignment lands on a match the field already scored (0 of them, against the qm41+ count above)', keys.filter(n => n < 41).length, 0)
+      t.eq('the scouts are filled in, none typed', await t.page.locator('.sc-planner .sc-choice[aria-label], .sc-planner fieldset.sc-choice button[aria-pressed="true"]').count() > 0, true)
+      await t.page.locator('.sc-autoplan').scrollIntoViewIfNeeded()
+      await t.evaluate(() => document.querySelector('.sc-autoplan')?.scrollIntoView({ block: 'start' }))
+      await t.shot('plan-it-for-me', { full: false })
+      await t.press(t.page.getByRole('button', { name: 'Cancel assignment plan', exact: true }))
+
+      // Without a feed (no Blue Alliance event, or offline before it ever
+      // loaded) a lead's number runs the panel exactly as before.
       t.as('student shifts')
+      await t.evaluate(() => { localStorage.setItem('fx:tba-off', '1'); for (const k of Object.keys(localStorage)) if (k.startsWith('techmen:tba')) localStorage.removeItem(k) })
       await t.open(ROUTE, { persona: 'student', mig: 'all', reset: true, ready: '.sc-wrap' })
       await t.waitText("You're up in 2 matches: Q5")
       t.check('the now panel shows the match on the field and its block', (await t.page.locator('.sc-now').textContent()).includes('Q3') && (await t.page.locator('.sc-now').textContent()).includes('Q1 to Q12'))
@@ -565,6 +609,7 @@ export default {
       await t.waitText("You're up in 1 match: Q5")
       t.check('the student sees the bumped match', (await t.page.locator('.sc-now-match').textContent()).includes('Q4'))
 
+      await t.evaluate(() => localStorage.removeItem('fx:tba-off'))
       t.as('pre-0030')
       await t.open(ROUTE, { persona: 'student', mig: PRE + ',0022,0023,0024,0025,0026,0027,0028', reset: true, ready: '.sc-wrap' })
       await t.waitText('starts when migration 0030 is pasted')

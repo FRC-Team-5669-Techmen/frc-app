@@ -144,6 +144,9 @@ export default {
     // api/tba.js (ledger 0035): the public Blue Alliance feed. Fixture Regional
     // links to 2026cabl by its dates; 40 of its 60 qualification matches are played.
     'api-tba': ({ body, db, now }) => {
+      // A spec can take The Blue Alliance away (no event, or the site down):
+      // localStorage 'fx:tba-off' = '1' answers 503 for every request.
+      try { if (globalThis.localStorage?.getItem('fx:tba-off') === '1') return fail('The Blue Alliance is not answering.', '503') } catch { /* no storage */ }
       const comp = rows(db, 'events').find(e => e.id === EVENT)
       const day = iso => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
       if (body?.team) return ok({ team: Number(body.team), year: Number(body.year), events: [

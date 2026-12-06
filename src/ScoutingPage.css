@@ -299,6 +299,9 @@
 .sc-now { display: grid; gap: 12px; border-color: var(--gold-dim); }
 .sc-now-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
 .sc-now-match { font: 700 40px/1 var(--font-mono); color: var(--gold); letter-spacing: 0.02em; }
+.sc-now-source { display: block; margin-top: 6px; font: 12px var(--font-mono); color: var(--steel); }
+.sc-now-source-field::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--gold); vertical-align: 1px; }
+.sc-now-source-lead { color: var(--gold); }
 .sc-now-block { display: grid; gap: 2px; text-align: right; font-family: var(--font-mono); color: var(--text); }
 .sc-now-you { margin: 0; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius); font-family: var(--font-mono); color: var(--text); background: var(--surface-2); }
 .sc-now-soon { border-color: var(--gold); color: var(--gold); }
@@ -448,3 +451,9 @@
   .sc-wrap[data-scout-staff="true"]:has(#sc-panel-teams) .sc-link-strip .sc-linkbtn { min-height: 28px; }
   .sc-wrap[data-scout-page="event"]:has(#sc-panel-teams) .sc-tabs button { min-height: 44px; }
 }
+
+/* Plan it for me (2026-12-06): the one-tap planner sits above the manual fields. Tokens only. */
+.sc-autoplan { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid var(--gold-dim); border-radius: var(--radius); background: var(--gold-a08); }
+.sc-autoplan > button { justify-self: start; min-height: 44px; }
+.sc-autoplan .sc-help { margin: 0; }
+.sc-autoplan-notes { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; }

@@ -105,6 +105,8 @@ export default function MyHoursPage({ session }) {
           </div>
         )}
 
+        {/* Two independent stacks at a desk, so a short card never leaves a hole beside a tall one (2026-12-06). On a phone both are display: contents and read top to bottom. */}
+        <div className="mh-col mh-col-a">
         {goalProgress && (
           <div className="mh-card">
             <div className="mh-card-head">
@@ -215,41 +217,44 @@ export default function MyHoursPage({ session }) {
               </div>
             )}
 
-            {/* Recent sessions */}
-            {recent.length > 0 && (
-              <div className="mh-card">
-                <div className="mh-card-head">
-                  <span className="mh-card-title">Recent sessions</span>
-                </div>
-                <ul className="mh-sessions">
-                  {recent.map((s, i) => (
-                    <li key={i} className="mh-session">
-                      <span className="mh-session-date">{fmtSessionDate(s.inTime)}</span>
-                      <span className="mh-session-time hud-mono">{fmtClock(s.inTime)} – {s.open ? 'open' : fmtClock(s.outTime)}</span>
-                      <span className="mh-session-dur">{s.open ? 'in progress' : fmtHours(s.ms / 3600000)}</span>
-                      {s.category !== DEFAULT_CATEGORY && (
-                        <span className="mh-session-flag" style={{ color: categoryColor(s.category) }}>{categoryLabel(s.category)}</span>
-                      )}
-                      {s.manual && <span className="mh-session-flag" style={{ color: 'var(--steel)' }}>manual</span>}
-                      {s.pausedMs > 0 && <span className="mh-session-flag">{fmtHours(s.pausedMs / 3600000)} paused, excluded</span>}
-                      {s.wasCapped && <span className="mh-session-flag" style={{ color: 'var(--gold-dim)' }} title="Capped — exceeded the max session length (likely a missed check-out)">capped</span>}
-                      {s.pending && <span className="mh-session-flag">review</span>}
-                      {s.voided && <span className="mh-session-flag" title="Voided by a mentor — not counted in your totals">not counted</span>}
-                      {s.flagged
-                        ? <span className="mh-session-flag" style={{ color: 'var(--gold)' }}>flagged</span>
-                        : (s.inId || s.outId) && (
-                          <button className="mh-session-flagbtn" onClick={() => setFlagFor(s)} title="Report a problem with this session">flag</button>
-                        )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </>
         )}
 
         {cards.length === 0 && (
           <p className="mh-empty">No hours recorded yet.</p>
+        )}
+
+        </div>
+
+        <div className="mh-col mh-col-b">
+        {grandTotal >= 0.01 && allTime && recent.length > 0 && (
+          <div className="mh-card">
+            <div className="mh-card-head">
+              <span className="mh-card-title">Recent sessions</span>
+            </div>
+            <ul className="mh-sessions">
+              {recent.map((s, i) => (
+                <li key={i} className="mh-session">
+                  <span className="mh-session-date">{fmtSessionDate(s.inTime)}</span>
+                  <span className="mh-session-time hud-mono">{fmtClock(s.inTime)} – {s.open ? 'open' : fmtClock(s.outTime)}</span>
+                  <span className="mh-session-dur">{s.open ? 'in progress' : fmtHours(s.ms / 3600000)}</span>
+                  {s.category !== DEFAULT_CATEGORY && (
+                    <span className="mh-session-flag" style={{ color: categoryColor(s.category) }}>{categoryLabel(s.category)}</span>
+                  )}
+                  {s.manual && <span className="mh-session-flag" style={{ color: 'var(--steel)' }}>manual</span>}
+                  {s.pausedMs > 0 && <span className="mh-session-flag">{fmtHours(s.pausedMs / 3600000)} paused, excluded</span>}
+                  {s.wasCapped && <span className="mh-session-flag" style={{ color: 'var(--gold-dim)' }} title="Capped: over the longest session allowed (likely a missed check-out)">capped</span>}
+                  {s.pending && <span className="mh-session-flag">review</span>}
+                  {s.voided && <span className="mh-session-flag" title="Voided by a mentor, not counted in your totals">not counted</span>}
+                  {s.flagged
+                    ? <span className="mh-session-flag" style={{ color: 'var(--gold)' }}>flagged</span>
+                    : (s.inId || s.outId) && (
+                      <button className="mh-session-flagbtn" onClick={() => setFlagFor(s)} title="Report a problem with this session">flag</button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {cards.length > 0 && (
@@ -269,6 +274,7 @@ export default function MyHoursPage({ session }) {
             </div>
           </div>
         ))}
+        </div>
 
       </div>
 

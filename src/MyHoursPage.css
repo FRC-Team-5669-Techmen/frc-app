@@ -30,6 +30,8 @@
   .mh-spinner { animation: none; }
 }
 
+.mh-col { display: contents; }
+
 .mh-body {
   display: flex;
   flex-direction: column;

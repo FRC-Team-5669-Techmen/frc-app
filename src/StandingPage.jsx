@@ -73,7 +73,7 @@ export default function StandingPage({ session, hasRole = () => false }) {
   const past = (d.records ?? []).filter((r) => !(r.status === 'open' || r.status === 'proposed'))
 
   return (
-    <div className="st-wrap">
+    <div className="st-wrap" data-page="standing">
       <div className="st-head">
         <div>
           <h1 className="st-title">{self ? 'My standing' : d.name}</h1>
@@ -84,7 +84,7 @@ export default function StandingPage({ session, hasRole = () => false }) {
       {msg && <p className="st-msg" role="status">{msg}</p>}
       {!d.applies && <p className="st-muted">The member standards apply to students. Nothing here counts for this account.</p>}
 
-      <div className="st-grid">
+      <div className="st-grid" data-row="summary">
         <section className="st-card" data-card="week">
           <h2 className="st-h2">This week</h2>
           <p className="st-big hud-tnum">{fmtHours(d.week.hours)} <span className="st-of">of {fmtHours(d.week.required)}</span></p>
