@@ -110,3 +110,35 @@ textarea.st-input, select.st-input { width: 100%; max-width: 100%; }
 .st-evidence { margin-block: 8px; }
 .st-evidence [data-standing-evidence] { margin-top: 8px; padding: 12px; background: var(--bg); border: 1px solid var(--border-strong); }
 .st-evidence small { display: block; overflow-wrap: anywhere; font-family: var(--font-mono); color: var(--steel); }
+
+/* /standing/team on a phone (feedback 2026-12-03, 325px iPhone): the
+   overview table becomes one card per member, the tabs wrap into a 3-column
+   pad instead of scrolling sideways past what is hidden. 640px and up keep
+   the table. tools/e2e/features/standing-team-phone.mjs measures it. */
+@media (max-width: 639.98px) {
+  .st-wrap { padding: 1rem 0.75rem 2.5rem; }
+  .st-head { margin-bottom: 0.75rem; }
+  .st-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; overflow: visible; max-width: none; padding-bottom: 0; margin-bottom: 0.75rem; }
+  .st-tab { padding: 0.4rem 0.25rem; letter-spacing: 0.04em; text-align: center; min-width: 0; }
+  .st-table-wrap { max-width: none; overflow: visible; }
+  .st-stack, .st-stack tbody { display: block; width: 100%; }
+  .st-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .st-stack tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem 0.5rem;
+    padding: 0.6rem 0.75rem; margin-bottom: 0.5rem; background: var(--surface);
+    border: 1px solid var(--border); border-radius: var(--radius);
+  }
+  .st-stack td { display: block; padding: 0; border: 0; min-width: 0; }
+  .st-stack .st-cell-name { flex: 1 1 45%; }
+  .st-stack .st-cell-name a { display: flex; align-items: center; min-height: 44px; font-family: var(--font-ui); font-weight: 700; font-size: 1.02rem; overflow-wrap: break-word; }
+  .st-stack .st-cell-standing { flex: 0 1 auto; margin-left: auto; text-align: right; }
+  .st-stack .st-cell-standing .st-badge { white-space: nowrap; padding: 0.25rem 0.5rem; font-size: 0.72rem; letter-spacing: 0.06em; }
+  .st-stack .st-cell-standing .st-muted { margin: 0.2rem 0 0; font-size: 0.8rem; }
+  .st-stack .st-cell-num { flex: 0 0 calc((100% - 1rem) * 0.24); align-self: stretch; font-size: 0.95rem; overflow-wrap: normal; word-break: normal; padding-top: 0.4rem; border-top: 1px solid var(--border); }
+  .st-stack .st-cell-num:nth-child(3) { flex-basis: calc((100% - 1rem) * 0.43); }
+  .st-stack .st-cell-num:nth-child(4) { flex-basis: calc((100% - 1rem) * 0.33); }
+  .st-stack .st-cell-num::before {
+    content: attr(data-label); display: block; margin-bottom: 0.1rem; font-family: var(--font-mono);
+    font-size: 0.68rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--steel);
+  }
+}

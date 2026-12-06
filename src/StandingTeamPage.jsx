@@ -65,8 +65,8 @@ export default function StandingTeamPage({ hasRole = () => false }) {
         ))}
       </div>
       {msg && <p className="st-msg" role="status">{msg}</p>}
-      {tab === 'Overview' && <FamilyLinks rows={rows} setMsg={setMsg} />}
       {tab === 'Overview' && <Overview rows={rows} />}
+      {tab === 'Overview' && <FamilyLinks rows={rows} setMsg={setMsg} />}
       {tab === 'Overview' && (hasRole('mentor') || isAdmin) && <RosterParticipation onChange={reload} />}
       {tab === 'Absences' && <Absences nameOf={nameOf} act={act} tick={tick} />}
       {tab === 'Confirm' && <Confirm nameOf={nameOf} act={act} isAdmin={isAdmin} tick={tick} />}
@@ -118,20 +118,23 @@ function FamilyLinks({ rows, setMsg }) {
 
 function Overview({ rows }) {
   if (!rows.length) return <p className="st-muted">No members the standards apply to.</p>
+  // One table at every width. Under 640px Standing.css turns each row into a
+  // card (name and badge on top, the three numbers labelled underneath from
+  // data-label), so nothing is squeezed into a column a word cannot fit in.
   return (
-    <div className="st-table-wrap">
-      <table className="st-table">
+    <div className="st-table-wrap st-overview" data-card="overview">
+      <table className="st-table st-stack">
         <thead><tr><th>Member</th><th>Standing</th><th>This week</th><th>Meetings this month</th><th>Safety</th></tr></thead>
         <tbody>{rows.map((r) => {
           const shortWeek = Number(r.week_hours) < Number(r.week_required)
           return (
             <tr key={r.member_id} data-member={r.member_id}>
-              <td><Link to={`/standing?member=${r.member_id}`}>{r.name}</Link></td>
-              <td><span className={`st-badge st-badge-${r.standing}`}>{STANDING_LABEL[r.standing]}</span>
+              <td className="st-cell-name"><Link to={`/standing?member=${r.member_id}`}>{r.name}</Link></td>
+              <td className="st-cell-standing"><span className={`st-badge st-badge-${r.standing}`}>{STANDING_LABEL[r.standing]}</span>
                 {r.open_kinds?.length > 0 && <div className="st-muted">{r.open_kinds.map((k) => { const [kind, st] = k.split(':'); return `${KIND_LABEL[kind]}${st === 'proposed' ? ' (to confirm)' : ''}` }).join(', ')}</div>}</td>
-              <td className={`hud-tnum${shortWeek ? ' st-warn' : ''}`}>{fmtHours(r.week_hours)} / {fmtHours(r.week_required)}</td>
-              <td className="hud-tnum">{r.month_counted ? `${r.month_attended} of ${r.month_counted}${r.month_lates ? `, ${r.month_lates} late` : ''}` : '-'}</td>
-              <td className="hud-tnum">{r.safety_count}</td>
+              <td data-label="This week" className={`st-cell-num hud-tnum${shortWeek ? ' st-warn' : ''}`}>{fmtHours(r.week_hours)} / {fmtHours(r.week_required)}</td>
+              <td data-label="Meetings" className="st-cell-num hud-tnum">{r.month_counted ? `${r.month_attended} of ${r.month_counted}${r.month_lates ? `, ${r.month_lates} late` : ''}` : '-'}</td>
+              <td data-label="Safety" className="st-cell-num hud-tnum">{r.safety_count}</td>
             </tr>)
         })}</tbody>
       </table>
