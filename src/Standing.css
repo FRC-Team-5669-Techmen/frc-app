@@ -121,6 +121,7 @@ textarea.st-input, select.st-input { width: 100%; max-width: 100%; }
   .st-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.35rem; overflow: visible; max-width: none; padding-bottom: 0; margin-bottom: 0.75rem; }
   .st-tab { padding: 0.4rem 0.25rem; letter-spacing: 0.04em; text-align: center; min-width: 0; }
   .st-table-wrap { max-width: none; overflow: visible; }
+  .st-card > .st-input, .st-card > .st-btn, .st-label > .st-input { width: 100%; }
   .st-stack, .st-stack tbody { display: block; width: 100%; }
   .st-stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .st-stack tr {
