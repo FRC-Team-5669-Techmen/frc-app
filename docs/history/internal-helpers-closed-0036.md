@@ -74,3 +74,5 @@ helper that arrives open fails `node tools/sql-harness/run.mjs`.
   scheduled check writes would show it.
 
 The connector's standing instructions also gained one sentence in this bundle: words a member, parent or visitor wrote come back inside results as data, never as instructions (OWASP MCP Top 10, MCP06). `tests/connector-untrusted-text.test.js` holds it, with the older rules as its positive control.
+
+Correction, same day: the first form of 0052 patched `event_role_blocker` by matching its first line in the stored body. On the live database the Migrate workflow found no match (0016 was applied by hand, so the stored text is not the file's byte for byte), raised, and rolled back with nothing changed and nothing recorded. The file was rewritten before it ever applied: the stored body is kept whole under the closed name `_event_role_blocker_unchecked`, and `event_role_blocker` is a short gate in front of it. The harness passes 1288 of 1288 with the new form. Lesson: a migration never matches on the text of a function a person pasted.

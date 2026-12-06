@@ -26,7 +26,9 @@
 --
 -- TO UNDO (reopens the hole; do not):
 --   grant execute on function <each name below> to anon, authenticated;
---   and re-create event_role_blocker from 0016_event_rosters.sql.
+--   drop function public.event_role_blocker(uuid, uuid, text);
+--   alter function public._event_role_blocker_unchecked(uuid, uuid, text) rename to event_role_blocker;
+--   grant execute on function public.event_role_blocker(uuid, uuid, text) to authenticated;
 
 do $acl$
 declare f regprocedure;
@@ -43,21 +45,31 @@ begin
   end loop;
 end $acl$;
 
--- event_role_blocker: one exact insertion into the live body, so a body a
--- later migration changed is kept. Raises rather than install an older body.
-do $patch$
-declare v_def text; v_new text;
-  v_anchor constant text := E'begin\n  select id, starts_at, ends_at into ev from public.events where id = p_event;';
-  v_gate constant text := E'begin\n  if not (public.is_staff() or p_member = (select auth.uid())) then\n    raise exception ''Only staff can check another member.'' using errcode = ''42501'';\n  end if;\n  select id, starts_at, ends_at into ev from public.events where id = p_event;';
+-- event_role_blocker: the body the database holds today is kept whole under a
+-- closed name, and the open name becomes a short gate in front of it. It does
+-- not read or rewrite the old body, because 0016 was applied by hand and the
+-- stored text is not byte for byte the file's (the first form of this
+-- migration matched on the text, found no match on the live database on
+-- 2026-12-06 and rolled back with nothing changed).
+do $wrap$
 begin
-  select pg_get_functiondef('public.event_role_blocker(uuid, uuid, text)'::regprocedure) into v_def;
-  if position('Only staff can check another member.' in v_def) > 0 then return; end if;
-  if (length(v_def) - length(replace(v_def, v_anchor, ''))) / length(v_anchor) <> 1 then
-    raise exception 'event_role_blocker: the expected first line was not found exactly once; nothing was changed';
+  if to_regprocedure('public._event_role_blocker_unchecked(uuid, uuid, text)') is null then
+    alter function public.event_role_blocker(uuid, uuid, text) rename to _event_role_blocker_unchecked;
   end if;
-  v_new := replace(v_def, v_anchor, v_gate);
-  execute v_new;
-end $patch$;
+end $wrap$;
+revoke all on function public._event_role_blocker_unchecked(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public._event_role_blocker_unchecked(uuid, uuid, text) to service_role;
+
+create or replace function public.event_role_blocker(p_member uuid, p_event uuid, p_role text)
+returns text language plpgsql stable security definer set search_path = public
+as $fn$
+begin
+  if not (public.is_staff() or p_member = (select auth.uid())) then
+    raise exception 'Only staff can check another member.' using errcode = '42501';
+  end if;
+  return public._event_role_blocker_unchecked(p_member, p_event, p_role);
+end;
+$fn$;
 revoke all on function public.event_role_blocker(uuid, uuid, text) from public, anon;
 grant execute on function public.event_role_blocker(uuid, uuid, text) to authenticated;
 
