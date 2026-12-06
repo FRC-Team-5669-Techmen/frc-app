@@ -223,3 +223,7 @@ mutation proof remains meaningful. Edge Functions deploy separately from SQL.
 ### 0051: FRC operations
 
 Named parent actual service intervals/exports, competition venues with server-expiring event/member exemptions, and mentor-only newer/strong designations. All five new tables have RLS and closed named-role grants; nine checked app RPCs grant exactly authenticated and the internal helpers have no API grant. The complete account-merge catalog adds the three new member keys. `0051_frc_operations_rls_test.sql`, `mutants-0051.mjs` and `default-acl-0051.mjs` prove the boundaries and named-default replay. No real parent/member data or strength designations are seeded, and no historical hours are retagged. Apply only via migrate.yml on push. Before installation, new features show setup states; ordinary shop check-in and existing role assignments continue.
+
+### 0052: internal helpers closed
+
+Fifteen definer helpers that ask nothing about their caller lose EXECUTE for every browser role (they read member and parent emails by id and could open a probation or propose a removal on anyone), and `event_role_blocker` answers only staff or the member themselves. Changes no table and no page. Its test carries a census: a definer function a browser role can run that never asks who is calling fails the harness until it is closed or named with its reason. History: `docs/history/internal-helpers-closed-0036.md`.
