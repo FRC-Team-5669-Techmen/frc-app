@@ -14,6 +14,7 @@
 .pk-help { color: var(--steel); font-size: 13px; }
 .pk-btn { min-height: 40px; padding: 8px 14px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface-2); }
 .pk-btn:hover:not(:disabled) { border-color: var(--steel); }
+.pk-strategy-link { display: inline-flex; align-items: center; color: var(--text); text-decoration: none; font: 600 14px var(--font-ui); }
 .pk-primary { color: var(--gold) !important; border-color: var(--gold-dim) !important; background: var(--surface) !important; }
 .pk-link { background: none; border: 0; color: var(--gold); text-decoration: underline; padding: 0 4px; min-height: 0; }
 

@@ -120,6 +120,7 @@ const priority = {
     '/scouting',
     '/scouting/:eventId',
     '/scouting/:eventId/board',
+    '/strategy/:eventId',
     '/meet',
   ],
   driver: ['/drivers', '/autos', '/match-sim', '/human-player'],

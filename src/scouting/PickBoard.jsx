@@ -19,7 +19,7 @@ import { reliability, CAPABILITIES, currentObservations } from './model'
 import { importedMapKey } from './pit-map-model'
 import { boardOrder, compactMatches, rankingFromMatches } from './pickRank'
 import { onClock, picksUntilOurs, pickable, replay } from './draft'
-import { boardInputs, boardOdds, draftFrom, rankRows, OUR_TEAM } from './board'
+import { boardInputs, boardOdds, draftFrom, feedResults, latestResults, rankRows, OUR_TEAM } from './board'
 import { useEventFeed } from './eventLink'
 import './PickBoard.css'
 
@@ -119,11 +119,9 @@ function Board({ uid, eventId }) {
   // (ledger 0035). At Beach Blitz the board sat empty waiting for a typed key.
   const linked = useEventFeed(data?.event, settings.event_key || importedMapKey(confirmed) || '', { detail: true })
   const eventKey = linked.key
-  const liveMatches = useMemo(() => linked.feed ? { event_key: linked.key, fetched_at: linked.feed.fetched_at, source: linked.feed.source,
-    teams: (linked.feed.teams ?? []).map(t => ({ n: t.team_number, name: t.payload?.name ?? '' })), matches: compactMatches(linked.feed.matches ?? []) } : null, [linked.feed, linked.key])
-  const playedIn = m => (m?.matches ?? []).filter(x => x.level === 'qm' && x.red?.score != null).length
+  const liveMatches = useMemo(() => feedResults(linked.feed, linked.key), [linked.feed, linked.key])
   // The saved pull is used while it is at least as far along as the live feed.
-  const results = liveMatches && (!state.matches || playedIn(liveMatches) > playedIn(state.matches) || (!state.matches.teams?.length && liveMatches.teams.length)) ? liveMatches : state.matches
+  const results = latestResults(liveMatches, state.matches)
   const ourTeam = Number(settings.our_team) || OUR_TEAM
   useEffect(() => { if (!keyDraft && eventKey) setKeyDraft(eventKey) }, [eventKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -261,6 +259,7 @@ function Board({ uid, eventId }) {
       <div className="pk-title"><span className="pk-eyebrow">Pick board</span><h1>{title}</h1></div>
       <div className="pk-chips">
         <span className="pk-chip" data-data-line data-found={linked.auto ? 'date' : linked.key ? 'saved' : 'none'} title={linked.key ? `The Blue Alliance event ${linked.key}${linked.auto ? ', found by its dates' : ''}` : undefined}>{dataLine}</span>
+        <Link className="pk-btn pk-strategy-link" to={`/strategy/${eventId}`} data-strategy-link>Match strategy</Link>
         <span className="pk-chip">{online ? 'Live' : 'Offline copy'}{pending ? ' · 1 change not sent' : ''}</span>
         {manager && <button className="pk-btn" disabled={!eventKey || busy === 'pull' || !online} onClick={() => pullResults(false)}>{busy === 'pull' ? 'Pulling…' : 'Pull results'}</button>}
         {manager && <button className="pk-btn" aria-expanded={setupOpen} onClick={() => setSetupOpen(v => !v)}>{live ? 'Selection setup' : 'Start alliance selection'}</button>}

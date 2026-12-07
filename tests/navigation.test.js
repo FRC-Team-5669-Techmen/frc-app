@@ -47,6 +47,13 @@ describe('role-aware page inventory', () => {
     expect(pageCommands(member).find(c => c.path === '/scouting/:eventId/board')).toMatchObject({ to: '/scouting', hint: 'Choose an event, then Pick board' })
     expect(pageCommands({ ...member, pathname: '/scouting/invented-event' }).find(c => c.path === '/scouting/:eventId/board')).toMatchObject({ to: '/scouting/invented-event/board', hint: '' })
     expect(pageCommands({ ...member, pathname: '/trips/invented-trip' }).find(c => c.path === '/scouting/:eventId/board').to).toBe('/scouting')
+    // Match strategy (ledger 0046): one entry, reached from an open event in either family, never from a trip.
+    const strat = ctx => pageCommands({ ...member, ...ctx }).find(c => c.path === '/strategy/:eventId')
+    expect(strat({})).toMatchObject({ to: '/scouting', hint: 'Choose an event, then Match strategy' })
+    expect(strat({ pathname: '/scouting/invented-event/board' })).toMatchObject({ to: '/strategy/invented-event', hint: '' })
+    expect(pageCommands({ ...member, pathname: '/strategy/invented-event/qm4' }).find(c => c.path === '/scouting/:eventId/board').to).toBe('/scouting/invented-event/board')
+    expect(strat({ pathname: '/trips/invented-trip' }).to).toBe('/scouting')
+    expect(pageCommands({ isParent: true }).some(c => c.path === '/strategy/:eventId')).toBe(false)
     expect(pageCommands(member).find(c => c.path === '/members/:id').to).toBe('/members/invented-member')
     expect(Object.keys(PRIVATE_LINKS)).toHaveLength(3)
     expect(pageCommands({ isStaff: true, isAdmin: true }).some(c => c.path.includes(':token'))).toBe(false)

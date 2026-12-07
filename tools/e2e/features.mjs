@@ -93,6 +93,7 @@ const FEATURES = Object.freeze([
   'team-pulse',
   'verify-hours',
   'pick-board',
+  'match-strategy',
   'my-schedule',
   'event-link',
   'desktop-layout',

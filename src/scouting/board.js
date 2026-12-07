@@ -4,10 +4,22 @@
 import { aggregatePickLists } from './model.js'
 import { teamMatchSummary } from './match.js'
 import { superSummary } from './superscout.js'
-import { boardOrder, dataRatings, roleScore, scoutSignals, teamValue } from './pickRank.js'
+import { boardOrder, compactMatches, dataRatings, roleScore, scoutSignals, teamValue } from './pickRank.js'
 import { allianceOf, availability, onClock, picksUntilOurs, pickable, replay } from './draft.js'
 
 export const OUR_TEAM = 5669
+
+/** The live Blue Alliance feed (eventLink.js useEventFeed) in the board's results shape, or null. */
+export function feedResults(feed, key) {
+  return feed ? { event_key: key, fetched_at: feed.fetched_at, source: feed.source,
+    teams: (feed.teams ?? []).map(t => ({ n: t.team_number, name: t.payload?.name ?? '' })), matches: compactMatches(feed.matches ?? []) } : null
+}
+
+const playedIn = m => (m?.matches ?? []).filter(x => x.level === 'qm' && x.red?.score != null).length
+/** The saved pull is used while it is at least as far along as the live feed. Shared by the pick board and match strategy. */
+export function latestResults(live, saved) {
+  return live && (!saved || playedIn(live) > playedIn(saved) || (!saved.teams?.length && live.teams.length)) ? live : saved
+}
 
 /** Teams, names and the season prior the board ranks from. */
 export function boardInputs({ state = {}, records = [], prior = null }) {

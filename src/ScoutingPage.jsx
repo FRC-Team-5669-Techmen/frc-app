@@ -535,5 +535,6 @@ function EventLinkStrip({ linked, schedule, records, eventId, queue }) {
     {schedule.length ? <span>{played} of {schedule.length} quals played</span> : <span>{linked.feed ? 'Schedule not posted yet' : 'Loading schedule…'}</span>}
     {next && (!next.played || live.via === 'nexus') && <span data-next-coverage>{live.via === 'nexus' ? 'On the field' : 'Next'}: {matchLabel(next.key)}, {open} of 6 robots need a scout</span>}
     <Link className="sc-linkbtn" to={`/scouting/${eventId}/board`}>Pick board →</Link>
+    <Link className="sc-linkbtn" to={`/strategy/${eventId}`} data-strategy-link>Match strategy →</Link>
   </p>
 }
