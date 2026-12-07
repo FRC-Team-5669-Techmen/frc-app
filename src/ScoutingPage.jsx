@@ -16,6 +16,7 @@ import { importedMapKey } from './scouting/pit-map-model'
 import { covered, currentMatch, eventTeams as feedTeamSet, scheduleFrom, useEventFeed, useFieldQueue } from './scouting/eventLink'
 import CoveragePanel from './scouting/CoveragePanel'
 import RecoveryPanel from './scouting/RecoveryPanel'
+import HandoffPanel from './scouting/HandoffPanel'
 import { buildEventArchive, downloadArchive } from './scouting/backup'
 import { toCsv } from './csv'
 import { downloadText, laStamp } from './download'
@@ -41,7 +42,15 @@ import { OPTIONS_DRAFT, readableOptions } from './scouting/options'
 import { writeVia } from './writeVia'
 import './ScoutingPage.css'
 
-const RETRY_EVERY_MS = 60_000 // see the retry effect in ScoutingPage
+// The retry ladder: see the retry effect in ScoutingPage. Measured in the
+// 40-scout lossy-network drill (docs/testing/scouting-crowd.md): one fixed
+// 60 s period made a save that lost one request wait the whole minute, so the
+// p95 time to the server was 40 s and the worst 105 s. The ladder sends again
+// after 4 s, then 8, 16, 32, 60, and goes back to 4 s whenever a send works
+// or new work is saved; it is the same operation id every time, so an extra
+// attempt the server already has is a no-op.
+const RETRY_FIRST_MS = 4_000
+const RETRY_MAX_MS = 60_000
 // Observation option writes (0037) go through writeVia like every page write.
 const viaFunction = (r) => {
   if (r.error) throw r.error
@@ -163,6 +172,7 @@ function EventScouting({ uid, eventId, staff, admin = false, offlineMemberId }) 
   const alive = useRef(true)
   const syncLock = useRef(false)
   const queueGeneration = useRef(0)
+  const retryDelay = useRef(RETRY_FIRST_MS)
   const current = () => alive.current
   useEffect(() => {
     alive.current = true
@@ -268,20 +278,31 @@ function EventScouting({ uid, eventId, staff, admin = false, offlineMemberId }) 
   // conflicts and rejected saves still wait for a person.
   useEffect(() => {
     if (!store || !online || loading) return
-    const timer = setInterval(async () => {
-      if (!alive.current || syncLock.current) return
-      try {
-        const ops = await store.listQueue(uid, eventId)
-        const stuck = ops.filter(op => op.status === 'failed' && op.retryable && !op.recoveredFrom)
-        for (const op of stuck) await store.retry(uid, eventId, op.id).catch(() => {})
-        if (alive.current && (stuck.length || ops.some(op => op.status === 'local'))) sync()
-      } catch { /* the next tick tries again */ }
-    }, RETRY_EVERY_MS)
-    return () => clearInterval(timer)
+    let timer = null, stopped = false
+    const tick = async () => {
+      if (stopped || !alive.current) return
+      let waiting = false
+      if (!syncLock.current) {
+        try {
+          const ops = await store.listQueue(uid, eventId)
+          const stuck = ops.filter(op => op.status === 'failed' && op.retryable && !op.recoveredFrom)
+          for (const op of stuck) await store.retry(uid, eventId, op.id).catch(() => {})
+          waiting = !!stuck.length || ops.some(op => op.status === 'local')
+          if (alive.current && waiting) sync()
+        } catch { /* the next tick tries again */ }
+      }
+      // Back off only while nothing is getting through; a tick that found
+      // nothing waiting means the last send worked, so start low again.
+      retryDelay.current = waiting ? Math.min(RETRY_MAX_MS, retryDelay.current * 2) : RETRY_FIRST_MS
+      if (!stopped) timer = setTimeout(tick, retryDelay.current)
+    }
+    timer = setTimeout(tick, retryDelay.current)
+    return () => { stopped = true; clearTimeout(timer) }
   }, [store, online, loading, uid, eventId, sync])
 
   async function save(record, { announce = true } = {}) {
     if (!store) throw new Error('Device storage is unavailable. Nothing was saved.')
+    retryDelay.current = RETRY_FIRST_MS // new work: try again soon, not in a minute
     const operation = await saveScoutingRecord({ store, memberId: uid, eventId, record })
     queueGeneration.current++
     if (!alive.current) return operation
@@ -404,6 +425,7 @@ function EventScouting({ uid, eventId, staff, admin = false, offlineMemberId }) 
     {notice && <div className="sc-notice" role="status"><span>{notice}</span><button aria-label="Dismiss save notice" onClick={() => setNotice('')}>Dismiss</button></div>}
     {data.offline && <p className="sc-help">Using the last successful download. New data stays on this device until you reconnect. Keep this browser's data until everything has synced.</p>}
     <QueuePanel queue={pending} store={store} uid={uid} eventId={eventId} serverRecords={serverRecords} onChange={async () => { queueGeneration.current++; setQueue(await store.listQueue(uid, eventId)) }} onSave={save} onSync={sync} onRepair={op => openForm(op.args.p_kind, { rejectedOperation: op.id, record: { id: op.args.p_id, version: op.args.p_expected_version, kind: op.args.p_kind, team_number: op.args.p_team, match_key: op.args.p_match, payload: op.args.p_payload } })} />
+    {store && data.event && <HandoffPanel store={store} uid={uid} eventId={eventId} queue={queue} nameFor={memberName} onRestored={rows => { queueGeneration.current++; setQueue(previous => [...previous, ...rows]) }} />}
     <nav className="sc-tabs" role="tablist" aria-label="Scouting sections" onKeyDown={e => { if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return; const tabs = [...e.currentTarget.querySelectorAll('[role="tab"]')]; const i = tabs.indexOf(document.activeElement); const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length; e.preventDefault(); tabs[next]?.focus(); tabs[next]?.click() }}>{[['scout', 'Scout this'], ['teams', 'Teams'], ['messages', 'Pit messages'], ['picks', 'Pick lists'], ['practice', 'Practice']].map(([key, label]) => <button key={key} role="tab" id={`sc-tab-${key}`} aria-controls={`sc-panel-${key}`} tabIndex={tab === key ? 0 : -1} aria-label={label} aria-selected={tab === key} aria-current={tab === key ? 'page' : undefined} onClick={() => setTab(key)}>{label}{key === 'scout' && <span>{assignments.filter(r => !isComplete(r)).length}</span>}</button>)}</nav>
     {tab === 'scout' && <section className="sc-stack" role="tabpanel" id="sc-panel-scout" aria-labelledby="sc-tab-scout">
       <div className="sc-section-head"><div><h2>Your next match</h2><p className="sc-help">Observe the assigned robot. Record what you actually see.</p></div><button aria-pressed={showAllAssignments} onClick={() => setShowAllAssignments(x => !x)}>{showAllAssignments ? 'Show my assignments' : 'Show all assignments'}</button></div>

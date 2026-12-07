@@ -98,7 +98,40 @@ How elite FRC teams scout, built season-agnostic: nothing below names REBUILT ex
 - **Server (0030).** `scouting_private.validate` re-defined from 0027 with the role/super/alliance/teams rules and `validate_super`; `public.scouting_now` (RLS on, no policy, every client privilege revoked) read through `scouting_now_get` (any eligible scout) and written through `scouting_now_set` (managers; set, atomic bump or block size; clamped 0 to 999) via `writeVia`. Before 0030 is pasted the Now panel says "starts when migration 0030 is pasted" and super saves are refused by the old validate; nothing else changes. Proof: `0030_scouting_shifts_super_rls_test.sql` (27 checks) and `tools/sql-harness/mutants-0030.mjs` (13 permissive mutants); client rules in `tests/scouting-shifts.test.js`.
 - **Practice without an event.** `/scouting/practice` (linked from the event list) opens the full Training path with no event loaded, scoped to the account and the fixed `practice` key on this device. Training lessons now cover pairs, super scouts and match-number shifts.
 
-**Event-day hardening (ledger 0029).** Waiting saves (local, or failed and retryable) are sent again every 60 seconds while the page is open and the browser says online, because venue signal is often weak but present and the `online` event never fires; operation ids keep it idempotent. Typed qualification labels are stored as `qm<n>` (`canonicalMatchKey`). Manage event's TBA key fills itself from the imported teams' `source_url` (`importedMapKey`). A cold start that cannot reach the server shows "Can't reach the team server" with Open offline scouting for a prepared device (`App.jsx` `ServerUnreachable`), never the access request form.
+**Event-day hardening (ledger 0029, retry ladder 0047).** Waiting saves (local, or failed and retryable) are sent again on a ladder (4 s, then 8, 16, 32, 60, back to 4 s as soon as a send works or new work is saved; `RETRY_FIRST_MS` / `RETRY_MAX_MS`) while the page is open and the browser says online, because venue signal is often weak but present and the `online` event never fires; operation ids keep it idempotent. Typed qualification labels are stored as `qm<n>` (`canonicalMatchKey`). Manage event's TBA key fills itself from the imported teams' `source_url` (`importedMapKey`). A cold start that cannot reach the server shows "Can't reach the team server" with Open offline scouting for a prepared device (`App.jsx` `ServerUnreachable`), never the access request form.
+
+## Hand off by QR when a phone has no signal (ledger 0047)
+
+Venue Wi-Fi is useless and rule E301 forbids bringing our own access point, so
+a phone with no signal hands its waiting saves to another phone as **QR codes**
+(1678's 2014 Bluetooth relay and FeDS 201's per-match QR, in the shape this app
+already has). "Hand off saves by QR" on the scouting page: the holder shows its
+queue as one or more codes (JSON, `deflate-raw`, base45 per RFC 9285, frames of
+900 alphanumeric characters at QR version 19 level M, each numbered with its
+own crc32, cycling); the receiver scans with `BarcodeDetector` where the
+browser has it (not iOS) and jsQR otherwise, loaded only when the camera
+starts, or takes pasted text. A damaged frame is refused, a repeated frame
+ignored, frames arrive in any order.
+
+**A teammate's phone never uploads a teammate's saves.** `scouting_save` stores
+the caller as author and refuses any other `p_actor`, so the receiving phone
+keeps a **relay copy** in its own device draft store and says so; the saves
+reach the server through the scout's own account, either from their own phone
+when signal returns or from any phone they sign in on, where the hand-back
+codes restore as a held **reviewed recovery** with the original operation ids.
+A handoff passes the same transport validation a backup file passes
+(`recoveryOperations`). Code: `src/scouting/handoff.js` (pure wire format),
+`handoffQr.js` (an alphanumeric level-M QR encoder, proved by decoding its own
+output with jsQR), `HandoffPanel.jsx`; `tests/scouting-handoff.test.js`;
+`tools/e2e/features/scouting-handoff.mjs`. See `docs/scouting/HANDOFF.md`.
+
+**The 40-scout lossy-network drill** (`npm run scouting:crowd`,
+`tools/e2e/scouting-crowd.mjs`, `docs/testing/scouting-crowd.md`): 40 browser
+contexts scouting at match pace against the real harness database while
+requests are dropped, delayed, cut after the server committed, and taken
+offline, with dead phones handing off by QR. Measured 2026-12-07: 240 of 240
+observations on the server, 0 lost, 0 duplicated, 10 of 10 checks; it found the
+fixed 60-second retry and is why the ladder above exists.
 
 ## Practice matches, the saved confirmation, what tells robots apart (feedback 387edf14, 449543dd)
 

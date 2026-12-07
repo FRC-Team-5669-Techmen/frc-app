@@ -26,6 +26,7 @@
     "test:features": "node tools/e2e/features.mjs",
     "connector:build": "node tools/connector/build.mjs",
     "connector:check": "node tools/connector/build.mjs --check",
+    "scouting:crowd": "node tools/sql-harness/run.mjs --tests none --node tools/e2e/scouting-crowd.mjs",
     "scouting:preview": "node tools/scouting-preview/build.mjs",
     "scouting:preview:check": "npm run scouting:preview && node tools/scouting-preview/check.mjs"
   },
@@ -35,6 +36,7 @@
     "@modelcontextprotocol/sdk": "1.32.1",
     "@supabase/supabase-js": "^2.106.2",
     "driver.js": "^1.4.0",
+    "jsqr": "1.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.16.0"

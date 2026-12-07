@@ -95,6 +95,7 @@ const FEATURES = Object.freeze([
   'pick-board',
   'pit-display',
   'match-strategy',
+  'scouting-handoff',
   'my-schedule',
   'event-link',
   'desktop-layout',
