@@ -86,6 +86,7 @@ const AutosPage          = lazy(() => import('./AutosPage'))
 const MatchSimPage       = lazy(() => import('./MatchSimPage'))
 const RobotMatchesPage   = lazy(() => import('./RobotMatchesPage'))
 const RobotMatchPage     = lazy(() => import('./RobotMatchPage'))
+const CalcPage           = lazy(() => import('./calc/CalcPage'))
 // Training stays outside the NFC entry bundle. These mount only in the protected shell.
 const TourProvider = lazy(() => import('./tour/context.jsx').then(m => ({ default: m.TourProvider })))
 const TourInvitation = lazy(() => import('./tour/context.jsx').then(m => ({ default: m.TourInvitation })))
@@ -494,6 +495,8 @@ export default function App() {
           {/* The robot match log (0038, ledger 0028): students and staff; the pages gate parents. */}
           <Route path="/robot/matches"     element={<RobotMatchesPage hasRole={hasRole} />} />
           <Route path="/robot/matches/:id" element={<RobotMatchPage hasRole={hasRole} />} />
+          {/* Robot design calculators (ledger 0041): pure math, no data reads, everyone signed in. */}
+          <Route path="/robot/calc"        element={<CalcPage />} />
           <Route path="/training" element={<TrainingPage />} />
           <Route path="/updates"         element={<UpdatesPage />} />
           {/* Meet a team (0035, ledger 0026): a note per member per competition about another team. */}

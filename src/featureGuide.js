@@ -97,6 +97,8 @@ export const GUIDE = Object.freeze([
     what: 'Every match the robot plays, from its own files and the Match simulator: scorecard, battery by phase, why it was not ready, trends per driver and battery, and side by side.' },
   { path: '/robot/matches/:id', area: 'team', title: 'One robot match', for: ['member'], where: 'Match log, then a match',
     what: 'One match: the scorecard, battery by phase, not-ready reasons, the timeline, the crew, notes and video, and the robot file kept whole.' },
+  { path: '/robot/calc', area: 'team', title: 'Design calculators', for: ['member'], where: 'Robot, then Design calculators',
+    what: 'Motor curves, drivetrain speed and slip, arm, elevator, shooter spin-up and recovery, intake roller, belt and chain center distance, and reference tables, starting on our robot.' },
   { path: '/status-reports', area: 'team', title: 'Sub-team status', for: ['member'], where: 'Robot, then Sub-team status',
     what: 'Each sub-team this week: on track, at risk or blocked.' },
   { path: '/survey', area: 'team', title: 'Weekly survey', for: ['student'], where: 'Account menu, My record; My profile; or Home when it is open',
