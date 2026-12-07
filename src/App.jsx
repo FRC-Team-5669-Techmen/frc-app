@@ -45,6 +45,7 @@ const ActivityPage     = lazy(() => import('./ActivityPage'))
 const AccessGate       = lazy(() => import('./AccessGate'))
 const JobsPage         = lazy(() => import('./JobsPage'))
 const ReadinessPage    = lazy(() => import('./ReadinessPage'))
+const SecurityPage     = lazy(() => import('./SecurityPage'))
 const SquadPage        = lazy(() => import('./SquadPage'))
 const PresenceBoard    = lazy(() => import('./PresenceBoard'))
 const AccessRequestsPage = lazy(() => import('./AccessRequestsPage'))
@@ -447,6 +448,8 @@ export default function App() {
           <Route path="/reports"     element={<ReportsPage session={session} hasRole={hasRole} />} />
           <Route path="/activity"    element={<ActivityPage hasRole={hasRole} />} />
           <Route path="/readiness"   element={<ReadinessPage hasRole={hasRole} />} />
+          {/* The security watch (0054, ledger 0040): staff only; anyone else goes where an unknown address goes. */}
+          <Route path="/security"    element={<SecurityPage hasRole={hasRole} />} />
           <Route path="/squad"       element={<SquadPage session={session} hasRole={hasRole} />} />
           <Route path="/access-requests" element={<AccessRequestsPage hasRole={hasRole} />} />
           <Route path="/applications"    element={<ApplicationsPage hasRole={hasRole} />} />

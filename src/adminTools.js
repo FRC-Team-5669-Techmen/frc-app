@@ -20,6 +20,7 @@ export const TOOLS = Object.freeze([
   { path: '/signouts', group: 'now', title: 'Sign-outs', what: 'Approve or send back a sign-out', count: 'signouts', words: 'sign out leave approve checkout' },
   { path: '/access-requests', group: 'now', title: 'Access requests', what: 'People asking to join the app', count: 'access', words: 'join approve invite parent' },
   { path: '/feedback', group: 'now', title: 'Feedback', what: 'Reports from the feedback button', count: 'feedback', admin: true, words: 'bug report inbox idea' },
+  { path: '/security', group: 'now', title: 'Security watch', what: 'Refused attempts to reach what someone may not', words: 'security probe refused denied attempts watch alert' },
   { path: '/trips', group: 'events', title: 'Trips', what: 'Carpool, food and family sign-ups', words: 'carpool ride food family hub competition travel' },
   { path: '/rosters', group: 'events', title: 'Event rosters', what: 'Who goes to each event, and roles', words: 'roster event roles attendance' },
   { path: '/readiness', group: 'events', title: 'Readiness', what: 'What the team still needs', count: 'readiness', words: 'ready checklist next event' },

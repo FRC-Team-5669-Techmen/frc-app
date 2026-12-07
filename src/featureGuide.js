@@ -149,6 +149,8 @@ export const GUIDE = Object.freeze([
     what: 'This season member applications and their parent answers.' },
   { path: '/access-requests', area: 'staff', title: 'Access requests', for: ['staff'], where: 'Team admin, Right now',
     what: 'Approve or deny people asking to join the app, and invite parents. Admins get an email for each new one.' },
+  { path: '/security', area: 'staff', title: 'Security watch', for: ['staff'], where: 'Team admin, Right now',
+    what: 'Refused attempts to reach something a person may not, by day, kind and person. Admins get one push for a burst, never for a single refusal.' },
   { path: '/surveys', area: 'staff', title: 'Surveys', for: ['staff'], where: 'Team admin, Events',
     what: 'Open, close and read the weekly surveys.' },
   // ── admin tools ──────────────────────────────────────────────────────────

@@ -73,6 +73,12 @@ async function sessionFor(backend, token, now) {
   return minted
 }
 
+// The security watch (0054, docs/subsystems/security.md): best effort and
+// never thrown, so the answer is the same whether the note lands or not.
+async function noteSecurity(deps, memberId, detail) {
+  try { await deps.backend.noteSecurity?.(memberId, detail) } catch { /* never breaks the caller */ }
+}
+
 const bearerOf = (request) => /^Bearer\s+([A-Za-z0-9\-._~+/]+=*)$/i.exec(request.headers.get('authorization') ?? '')?.[1] ?? null
 const ERROR_STATUSES = new Set(['refused', 'invalid', 'needs_confirmation', 'not_available', 'not_set_up'])
 
@@ -99,6 +105,7 @@ export async function handleMcp(request, origin, deps) {
     if (settings.allowedMember !== token.userId) {
       sessions.delete(token.id)
       await deps.backend.revokeToken(token.id, 'no longer the allowlisted account')
+      await noteSecurity(deps, token.userId, 'a connection for an account that is not the allowlisted one')
       return unauthorized(origin, { code: 'invalid_token', description: 'This account may not use the Techmen connector.' })
     }
     session = await sessionFor(deps.backend, token, now)
@@ -107,6 +114,7 @@ export async function handleMcp(request, origin, deps) {
     if (may.data !== true) {
       sessions.delete(token.id)
       await deps.backend.revokeToken(token.id, 'no longer an admin')
+      await noteSecurity(deps, token.userId, 'a connection for an account that is no longer an admin')
       return unauthorized(origin, { code: 'invalid_token', description: 'This account is not an admin of the app.' })
     }
     if (!token.lastUsedAt || now - token.lastUsedAt > TOUCH_EVERY_MS) await deps.backend.touchToken(token.id, now)
