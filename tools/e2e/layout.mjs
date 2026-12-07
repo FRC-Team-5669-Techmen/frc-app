@@ -131,7 +131,8 @@ export async function measureLayout(page) {
 }
 
 export function layoutChecks(m) {
-  const maximum = ['sc-wrap', 'pk-wrap'].includes(m.content) ? m.viewport : 1280
+  // Scouting, the pick board and Build season fill a lab monitor on purpose.
+  const maximum = ['sc-wrap', 'pk-wrap', 'hub-wrap hub-wrap-wide bs'].includes(m.content) ? m.viewport : 1280
   return {
     rendered: m.chars > 30 && m.width > 250 && !m.errorBoundary,
     overflow: m.overflow === 0 && m.escapes.length === 0,
