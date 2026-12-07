@@ -59,6 +59,7 @@ export default function LoginPage() {
               type="text"
               inputMode="numeric"
               placeholder="Enter your code"
+              aria-label="Sign-in code"
               value={code}
               onChange={e => setCode(e.target.value.replace(/\D/g, ''))}
               required
@@ -99,7 +100,7 @@ export default function LoginPage() {
           </svg>
           Continue with school account
         </button>
-        <p className="login-cap">Students &amp; mentors — your <strong>@boscotech.edu</strong> Google account</p>
+        <p className="login-cap">Students &amp; mentors: your <strong>@boscotech.edu</strong> Google account</p>
         </section>
 
         <section className="login-guests" aria-label="Parents and guests">
@@ -109,6 +110,7 @@ export default function LoginPage() {
           <input
             type="email"
             placeholder="you@example.com"
+            aria-label="Email"
             value={email}
             onChange={e => setEmail(e.target.value)}
             required
@@ -119,7 +121,7 @@ export default function LoginPage() {
           </button>
         </form>
         <p className="login-cap login-cap-sub">
-          Using a personal email? Sign in here — you can request access on the next screen.
+          Using a personal email? Sign in here. You can request access on the next screen.
         </p>
         {error && <p className="error">{error}</p>}
         </section>

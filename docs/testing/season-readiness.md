@@ -51,3 +51,12 @@ on a cracked phone with a weak signal, a student who double-taps everything.
 2. A student whose check-in landed but whose answer was lost to Wi-Fi, or who
    tapped the tag twice into two tabs, saw SYSTEM FAULT while checked in
    (`src/CheckinPage.jsx`).
+
+## Round 2, 2026-12-07: every page, every persona, slow answers
+
+`node tools/e2e/phone-audit.mjs --personas student,mentor,admin,parent,pending,signedout --latency 400`
+(new `--latency` flag: every fixture answer waits 400 ms, a phone at the far
+end of the pit). 432 page views at 375 px: 0 console errors, 0 sideways scroll,
+0 iOS zoom fields, 0 images without alt, 0 unnamed dialogs. One finding: the
+login page's email and code fields had only a placeholder for a name, so a
+screen reader read nothing. Both now carry a label; re-measured 0 unnamed.

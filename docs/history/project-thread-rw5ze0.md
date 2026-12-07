@@ -39,3 +39,9 @@ test:features all specs passed; the drill without 0058 fails 10/11.
 Not verified: the hosted Supabase project under this load (the drill runs on
 the disposable harness, not production), real phones, real venue Wi-Fi.
 0058 reaches the database through migrate.yml on push.
+
+Round 2 (same day): `tools/e2e/phone-audit.mjs` takes `--latency <ms>`, and a
+sweep of every route as six personas at 400 ms found one defect: the login
+page's email and sign-in code fields had no accessible name (placeholder
+only). Both carry an `aria-label` now; the two em dashes in the login copy
+became a colon and a period.

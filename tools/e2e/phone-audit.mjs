@@ -4,6 +4,7 @@
  *
  *   node tools/e2e/phone-audit.mjs [--personas student,admin] [--widths 375]
  *     [--routes /dashboard,/hours] [--out artifacts/phone-audit] [--port 5402]
+ *     [--latency 400]
  *
  * Per route and persona it measures, in a real Chromium with touch emulation:
  *   overflow   px the page scrolls sideways (documentElement scroll - client)
@@ -32,6 +33,9 @@ const args = process.argv.slice(2)
 const personas = String(flag(args, 'personas', 'student,admin')).split(',')
 const widths = String(flag(args, 'widths', '375')).split(',')
 const only = flag(args, 'routes', null)
+// --latency <ms>: every fixture answer waits that long, like a phone on weak
+// Wi-Fi at the far end of the pit (season-readiness drill, 2026-12-07).
+const latency = flag(args, 'latency', null)
 const out = ensureDir(path.resolve(REPO, String(flag(args, 'out', 'artifacts/phone-audit'))))
 const axeSource = process.env.AXE_CORE_PATH ? readFileSync(process.env.AXE_CORE_PATH, 'utf8') : null
 const routes = ROUTES.filter(r => r.group !== 'dev' && (!only || String(only).split(',').includes(r.url)))
@@ -88,7 +92,7 @@ try {
     const { context } = await newContext(browser, vp)
     const page = await context.newPage()
     const errors = watchConsole(page)
-    await page.goto(`${server.origin}/_fixture?__fx=persona:${persona},mig:all,reset`)
+    await page.goto(`${server.origin}/_fixture?__fx=persona:${persona},mig:all,reset${latency != null ? `,latency:${latency}` : ''}`)
     await waitForFixture(page)
     for (const r of routes) {
       errors.length = 0
