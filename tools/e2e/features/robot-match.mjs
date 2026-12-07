@@ -20,6 +20,12 @@
  *    sticky faults and the verdict; the healthy match shows OK; before 0041
  *    the section still reads the stored file; an imported file with power
  *    writes its rested voltage and robot R into the battery run;
+ *  - the automatic import (0056, ledger 0042): a student reads when GitHub was
+ *    last checked, the file that failed with its reason and the import that
+ *    needs a choice, with no buttons (0, against 2 for a mentor); a mentor's
+ *    Check now says the schedule is not connected and Turn off writes the
+ *    switch; before 0056 the panel is one line and the manual import works;
+ *    the detail shows every field the robot recorded, an unknown one kept;
  *  - a parent-only account reads nothing.
  * Write-side RLS is proven by 0038_robot_match_log_rls_test.sql and
  * tools/sql-harness/mutants-0038.mjs, not here.
@@ -29,6 +35,7 @@ import { robotFile, robotPower } from '../../../src/dev/fixture/features/robotma
 
 const PRE_0038 = `${PRE_0014},${Array.from({ length: 24 }, (_, i) => String(14 + i).padStart(4, '0')).join(',')}`
 const PRE_0041 = `${PRE_0038},0038,0040`
+const PRE_0056 = `${PRE_0041},0041,0042,0043,0044,0045,0046,0047,0048,0049,0050,0051,0052`
 const laWall = (iso, plusMs = 0) => new Date(Date.parse(iso) + plusMs).toLocaleString('sv-SE', { timeZone: 'America/Los_Angeles' }).replace(' ', 'T')
 const fileName = (wall, kind, n) => `${wall.slice(0, 10).replace(/-/g, '')}-${wall.slice(11, 19).replace(/:/g, '')}_${kind}_${n}.json`
 const shots = (m) => (m.auto_balls ?? 0) + (m.open_balls ?? 0)
@@ -249,10 +256,57 @@ export default {
       t.eq('and a mentor who is not an admin gets none (0)', await t.count('[data-leads-link]'), 0)
     })
 
+    await t.step('automatic import', async () => {
+      t.as('student auto import')
+      await t.open('/robot/matches', { persona: 'student', mig: 'all', reset: true, ready: '[data-auto-import]' })
+      const files = await t.rows('robot_match_sync_files')
+      const failed = files.filter((f) => f.status === 'failed')
+      const needs = files.filter((f) => f.status !== 'failed' && (f.needs ?? []).length)
+      t.check('the fixture seeded a failed file and an import needing a choice (the oracle)', failed.length === 1 && needs.length === 1, `${files.length} rows`)
+      t.eq('the panel says it is on', await t.page.locator('[data-auto-import]').getAttribute('data-auto-import'), 'on')
+      t.check('it says when GitHub was last checked and when a match last arrived', (await t.text('[data-last-checked]')) !== 'never' && (await t.text('[data-last-imported]')) !== 'never')
+      t.eq('the failed file is listed with its reason', await t.texts('[data-auto-failed] li'), failed.map((f) => `${f.file_name}${f.error}`))
+      t.eq('the import needing a choice is listed and links to its match', await t.count(`[data-auto-needs] a[href="/robot/matches/${needs[0].match_id}"]`), 1)
+      t.eq('a student gets no buttons (0, against 2 for a mentor below)', await t.count('[data-check-now], [data-auto-toggle]'), 0)
+      await t.noHScroll()
+      await t.shot('auto-import')
+
+      t.as('mentor auto import')
+      await t.open('/robot/matches', { persona: 'mentor', mig: 'all', ready: '[data-check-now]' })
+      t.eq('a mentor gets Check now and Turn off (2)', await t.count('[data-check-now], [data-auto-toggle]'), 2)
+      await t.tapTargets('[data-check-now], [data-auto-toggle]', 'automatic import buttons at least 44px')
+      await t.press(t.page.locator('[data-check-now]'))
+      await t.waitText('not connected yet')
+      t.eq('Check now called robot_match_sync_check_now once', (await t.calls()).filter((c) => c.kind === 'rpc' && c.name === 'robot_match_sync_check_now').length, 1)
+      await t.press(t.page.locator('[data-auto-toggle]'))
+      await t.waitFor('[data-auto-import="off"]')
+      t.eq('Turn off writes the switch to the store', (await t.rows('robot_match_sync'))[0].enabled, false)
+      await t.press(t.page.locator('[data-auto-toggle]'))
+      await t.waitFor('[data-auto-import="on"]')
+      t.eq('Turn on writes it back', (await t.rows('robot_match_sync'))[0].enabled, true)
+
+      t.as('mig without 0056')
+      await t.open('/robot/matches', { persona: 'mentor', mig: PRE_0056, reset: true, ready: '.rm-import' })
+      t.eq('before 0056 the panel is one line, no section', [await t.count('[data-auto-import="missing"]'), await t.count('section[data-auto-import]')], [1, 0])
+      t.eq('and no sync function is called', (await t.calls()).filter((c) => c.kind === 'rpc' && /^robot_match_sync/.test(c.name ?? '')).length, 0)
+
+      t.as('student every field')
+      const p1 = (await t.rows('robot_matches')).find((m) => m.match_label === 'practice 1')
+      await t.open(`/robot/matches/${p1.id}`, { persona: 'student', mig: 'all', reset: true, ready: '[data-telemetry]' })
+      t.eq('every group the file carries is shown, the unknown field under Other fields',
+        await t.page.locator('[data-telemetry] [data-group]').evaluateAll((els) => els.map((e) => e.getAttribute('data-group'))),
+        ['match', 'scoring', 'battery', 'drive', 'aim', 'climb', 'can', 'other'])
+      t.check('the battery minimum reads in volts', (await t.text('[data-telemetry] [data-group="battery"]')).includes(`${p1.raw.battery.min} V`))
+      t.eq('the phase table has one row per phase', await t.count('[data-phase-table] tbody tr'), p1.raw.phases.length)
+      await t.noHScroll()
+      await t.shot('every-field')
+    })
+
     await t.step('parent', async () => {
       t.as('parent-only')
       await t.open('/robot/matches', { persona: 'parent', mig: 'all', ready: '.ba-wrap' })
       t.eq('a parent-only account sees no matches, against several for a student', await t.count('.rm-item'), 0)
+      t.eq('and no automatic import status', await t.count('section[data-auto-import]'), 0)
       t.check('and is told why', (await t.bodyText()).includes('for students and staff'))
     })
   },

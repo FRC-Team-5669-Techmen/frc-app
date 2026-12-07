@@ -126,3 +126,21 @@
 .rm-snaps .hud-mono { font-size: 0.75rem; color: var(--steel); }
 .rm-sticky li { font-size: 0.88rem; color: var(--steel); }
 .rm-sticky b { font-family: var(--font-mono); font-size: 0.78rem; color: var(--text); margin-right: 0.35rem; }
+
+/* Every field the robot recorded (ledger 0042) and the automatic import panel. */
+.rm-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: 0.75rem 1rem; }
+.rm-fields h3 { margin: 0 0 0.35rem; font-family: var(--font-mono); font-size: 0.72rem; font-weight: 400; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); }
+.rm-fields dd { overflow-wrap: anywhere; }
+.rm-phase-table { overflow-x: auto; margin-top: 0.75rem; }
+.rm-phase-table table { border-collapse: collapse; width: 100%; font-size: 0.85rem; }
+.rm-phase-table th, .rm-phase-table td { padding: 0.3rem 0.5rem; text-align: right; border-bottom: 1px solid var(--border); }
+.rm-phase-table th[scope="row"], .rm-phase-table thead th:first-child { text-align: left; }
+.rm-phase-table caption { text-align: left; }
+.rm-auto { margin: 0 0 1rem; }
+.rm-auto-list { list-style: none; margin: 0.4rem 0 0; padding: 0; display: grid; gap: 0.35rem; }
+.rm-auto-list li { padding: 0.4rem 0.6rem; background: var(--bg); border: 1px solid var(--border); border-left: 3px solid var(--warn); border-radius: var(--radius-sm); font-size: 0.85rem; overflow-wrap: anywhere; }
+.rm-auto-list li.rm-auto-fail { border-left-color: var(--fault); }
+.rm-auto-list b { font-family: var(--font-mono); font-size: 0.78rem; margin-right: 0.4rem; }
+.rm-fields .ba-facts { grid-template-columns: minmax(0, 1fr); gap: 0.25rem; margin: 0; }
+.rm-fields .ba-facts > div { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; border-bottom: 1px solid var(--border); padding-bottom: 0.2rem; }
+.rm-fields .ba-facts dd { margin: 0; text-align: right; }

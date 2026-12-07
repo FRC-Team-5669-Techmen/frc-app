@@ -19,6 +19,9 @@ functions:
   get_calendar_token: "reads the calendar feed secret; a secret is never handed to a chat"
   rotate_calendar_token: "replaces the signed-in account's private calendar feed link; a secret is never handed to a chat"
   register_driver_document: "records an uploaded license or insurance photo, and the connector carries no file bytes"
+  robot_match_auto_import: "the scheduled robot match sync's own write, granted to the service role only; a person imports with import_robot_matches_from_github"
+  robot_match_auto_load_tests: "the scheduled robot match sync's own load-test write, granted to the service role only; a person imports them with import_robot_matches_from_github"
+  robot_match_sync_finish: "records one scheduled sync run, granted to the service role only; nothing a person does"
 
 edge:
   scouting-dispatch: "not a separate tool: scouting_save at confirm dispatches its committed delivery request with the same user JWT"
@@ -33,6 +36,7 @@ edge:
 routes:
   api/discord-week-ahead.js: "the Sunday Discord schedule post, run by the Vercel cron with its own secret; not a person's action"
   api/tba.js: "a read-only public feed of The Blue Alliance's event pages (ledger 0035); writes nothing and reads no team data, so it is not an action"
+  api/robot-match-sync.js: "the scheduled robot match sync (ledger 0042), called by pg_cron and the Vercel cron with their own secrets; a person asks for a check with robot_match_sync_check_now"
   api/nexus.js: "a read-only proxy of the Nexus field queue for one event (2026-12-06); writes nothing and reads no team data, so it is not an action"
 
 # table_writes: none, and none may be added. Since ledger 0014 every page

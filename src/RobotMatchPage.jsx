@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { isSchemaMissing } from './schemaMissing'
 import { downloadText } from './download'
-import { KIND_LABELS, REAL_KINDS, shots, counted, wasted, notReadyReasons, fmt, readPower } from './robotMatches'
+import { KIND_LABELS, REAL_KINDS, shots, counted, wasted, notReadyReasons, fmt, readPower, telemetrySections } from './robotMatches'
 import { robotLevel, restLevel, verdictItems, verdictText, LEVEL_LABELS, ROBOT_R } from './batteries'
 import { loadMatchLog, useMatchWriter } from './RobotMatchesPage'
 import './BatteriesPage.css'
@@ -24,6 +24,37 @@ const CREW = [['driver_id', 'Driver'], ['operator_id', 'Operator'], ['coach_id',
 const EDITABLE = ['driver_id', 'operator_id', 'coach_id', 'human_player_id', 'battery_id', 'routine_id', 'event_id', 'match_label', 'scorer_balls_in', 'tower', 'fouls',
   'match_score', 'ranking_points', 'notes_driver', 'notes_operator', 'notes_coach', 'notes_human_player', 'notes_pit', 'video_url', 'wpilog_file']
 const asForm = (m) => Object.fromEntries(EDITABLE.map((k) => [k, m[k] === null || m[k] === undefined ? '' : String(m[k])]))
+
+// Every field the robot wrote (ledger 0042), grouped as MatchTelemetry.java
+// writes them; a field this page does not know yet lands under Other fields.
+// A value the robot did not record reads '--', never 0.
+function TelemetrySection({ raw }) {
+  const t = telemetrySections(raw)
+  if (!t) return null
+  return (
+    <section className="rm-section" data-telemetry>
+      <h2>Everything the robot recorded</h2>
+      <p className="ba-muted">Schema {t.schema ?? '--'} · {t.events} timeline entries. Blank means the robot did not record it.</p>
+      <div className="rm-fields">
+        {t.groups.map((g) => (
+          <div key={g.key} data-group={g.key}>
+            <h3>{g.title}</h3>
+            <dl className="ba-facts">{g.rows.map((r) => <div key={r.field}><dt>{r.label}</dt><dd className="hud-mono">{r.text}</dd></div>)}</dl>
+          </div>
+        ))}
+      </div>
+      {t.phases.length > 0 && (
+        <div className="rm-phase-table" data-phase-table>
+          <table>
+            <caption className="ba-muted">By phase</caption>
+            <thead><tr><th scope="col">Phase</th><th scope="col">Seconds</th><th scope="col">Shots</th><th scope="col">Lowest V</th><th scope="col">Average V</th></tr></thead>
+            <tbody>{t.phases.map((p, i) => <tr key={i}><th scope="row">{p.phase}</th><td>{fmt(p.seconds, 1)}</td><td>{fmt(p.shots)}</td><td>{fmt(p.batteryMin, 2)}</td><td>{fmt(p.batteryAvg, 2)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  )
+}
 
 function Bars({ items, unit, digits = 1, low }) {
   const hi = Math.max(...items.map((x) => x.value ?? 0), 0.001)
@@ -274,6 +305,8 @@ export default function RobotMatchPage({ hasRole = () => false }) {
           </form>
         </details>
       )}
+
+      <TelemetrySection raw={raw} />
 
       {raw && (
         <details className="ba-rules" data-raw>

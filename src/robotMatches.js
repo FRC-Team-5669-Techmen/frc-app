@@ -432,3 +432,110 @@ export async function fetchBatteryHistory(fetchImpl = globalThis.fetch) {
   if (!r.ok) return { error: `GitHub answered ${r.status}. Nothing was imported.` }
   return { text: await r.text() }
 }
+
+// ---- every field of the file, readable (ledger 0042) ----
+//
+// The match page and the connector show EVERY field the robot wrote, grouped
+// the way MatchTelemetry.java writes them, with a field this list does not
+// know shown under "Other fields" rather than dropped. A missing or null value
+// is '--' (not recorded), never 0. power is shown by readPower and the
+// timeline by the events list, so they are left out here.
+
+const TELEMETRY_GROUPS = Object.freeze([
+  ['match', 'Match', null, [['kind', 'Kind'], ['robotMatch', 'Robot match number'], ['startedAt', 'Started (robot clock)'], ['durationSeconds', 'Length', 's'],
+    ['fms', 'Field (FMS) attached'], ['event', 'Event code'], ['fmsMatchType', 'FMS match type'], ['fmsMatchNumber', 'FMS match number'], ['fmsReplay', 'FMS replay'],
+    ['alliance', 'Alliance'], ['station', 'Station'], ['autoName', 'Auto picked'], ['autoWinner', 'Auto winner'], ['autoWinnerRandom', 'Auto winner was random (practice)'],
+    ['driver', 'Driver typed'], ['operator', 'Operator typed'], ['coach', 'Coach typed'], ['batteryLabel', 'Battery typed'], ['batteryEndAtRest', 'Battery at rest after', 'V'], ['logDir', 'Log folder']]],
+  ['scoring', 'Scoring', 'scoring', [['autoBalls', 'Balls in auto'], ['ballsHubOpen', 'Balls at an open HUB'], ['ballsHubClosed', 'Balls at a closed HUB'], ['passes', 'Passes'],
+    ['ballsTotal', 'Balls total'], ['rtHeldSeconds', 'RT held', 's'], ['readyWhileRtHeldPct', 'Ready while RT held', '%'], ['firingSeconds', 'Firing', 's'],
+    ['ballsPerFiringSecond', 'Balls per firing second'], ['launchRpmErrorMean', 'Mean launch RPM error', 'RPM']]],
+  ['battery', 'Battery', 'battery', [['start', 'Start', 'V'], ['end', 'End', 'V'], ['min', 'Lowest', 'V'], ['minWhere', 'Lowest at'], ['avg', 'Average', 'V'],
+    ['secondsBelow10V', 'Below 10 V', 's'], ['secondsBelow8V', 'Below 8 V', 's'], ['brownouts', 'Brownouts'], ['powerSagSeconds', 'Power budget cut in', 's']]],
+  ['drive', 'Drive', 'drive', [['distanceMeters', 'Distance', 'm'], ['topSpeedMps', 'Top speed', 'm/s'], ['driveSupplyAmpsAvg', 'Drive current, average', 'A'],
+    ['driveSupplyAmpsPeak', 'Drive current, peak', 'A'], ['defenseSeconds', 'Defense mode', 's'], ['vacuumSeconds', 'Vacuum mode', 's'], ['dumpSeconds', 'Dump mode', 's']]],
+  ['aim', 'Aim and vision', 'aim', [['aimOnPct', 'Auto-aim on', '%'], ['positionKnownPct', 'Position known', '%'], ['longestSecondsWithoutVisionFix', 'Longest without a vision fix', 's']]],
+  ['climb', 'Climb', 'climb', [['liftAtSeconds', 'Lift started at', 's'], ['hangAtSeconds', 'Hanging at', 's'], ['hangingAtEnd', 'Hanging at the end']]],
+  ['can', 'CAN bus', 'can', [['busOffEvents', 'Bus-off events'], ['utilizationMaxPct', 'Peak utilization', '%']]],
+  ['auto', 'Auto result', 'auto', [['result', 'Result'], ['problem', 'What went wrong']]],
+])
+const SHOWN_ELSEWHERE = new Set(['schema', 'power', 'events', 'phases', 'notReadySecondsByReason'])
+
+/** A value as the page shows it: '--' when not recorded, yes/no for a flag. */
+export function telemetryText(v, unit = null) {
+  if (v === null || v === undefined || v === '') return '--'
+  if (typeof v === 'boolean') return v ? 'yes' : 'no'
+  if (typeof v === 'number') return Number.isFinite(v) ? `${v}${unit ? (unit === '%' ? '%' : ` ${unit}`) : ''}` : '--'
+  if (typeof v === 'object') return JSON.stringify(v)
+  return String(v)
+}
+
+/**
+ * Every field of a robot file in groups: [{ key, title, rows: [{ field, label, value, text }] }],
+ * plus phases ([{ phase, seconds, shots, batteryMin, batteryAvg }]) and a count of
+ * timeline events. Unknown fields land in an "Other fields" group. Answers null
+ * for a record with no file.
+ */
+export function telemetrySections(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const groups = []
+  const knownTop = new Set(SHOWN_ELSEWHERE)
+  for (const [key, title, path, fields] of TELEMETRY_GROUPS) {
+    const obj = path ? raw[path] : raw
+    if (path) knownTop.add(path)
+    if (path && (!obj || typeof obj !== 'object' || Array.isArray(obj))) continue
+    const known = new Set(fields.map(([f]) => f))
+    const rows = fields.map(([field, label, unit]) => ({ field: path ? `${path}.${field}` : field, label, value: obj[field] ?? null, text: telemetryText(obj[field], unit) }))
+    if (!path) fields.forEach(([f]) => knownTop.add(f))
+    else for (const [f, v] of Object.entries(obj)) if (!known.has(f) && !SHOWN_ELSEWHERE.has(f)) rows.push({ field: `${path}.${f}`, label: f, value: v, text: telemetryText(v) })
+    groups.push({ key, title, rows })
+  }
+  const other = Object.entries(raw).filter(([k]) => !knownTop.has(k)).map(([k, v]) => ({ field: k, label: k, value: v, text: telemetryText(v) }))
+  if (other.length) groups.push({ key: 'other', title: 'Other fields', rows: other })
+  const phases = (Array.isArray(raw.phases) ? raw.phases : []).filter((p) => p && typeof p === 'object')
+    .map((p) => ({ phase: String(p.phase ?? '?'), seconds: num(p.seconds), shots: num(p.shots), batteryMin: num(p.batteryMin), batteryAvg: num(p.batteryAvg) }))
+  return { schema: num(raw.schema), groups, phases, notReady: notReadyReasons(raw), events: Array.isArray(raw.events) ? raw.events.length : 0 }
+}
+
+/**
+ * How the auto went, when the file says so: auto.result (or autoResult) of
+ * success, partial or fail, with auto.problem. 0056's _rm_auto_run trigger
+ * reads the same two places to log one auto run. Schema 1 files do not carry
+ * one: the robot cannot judge its own auto. Answers null or { result, problem }.
+ */
+export function autoResultOf(raw) {
+  const r = String(raw?.auto?.result ?? raw?.autoResult ?? '').toLowerCase()
+  if (!['success', 'partial', 'fail'].includes(r)) return null
+  const p = String(raw?.auto?.problem ?? raw?.autoProblem ?? '').trim()
+  return { result: r, problem: r !== 'success' && p ? p.slice(0, 500) : null }
+}
+
+// ---- automatic import (0056) ----
+
+/** The newest commit that touched match-data/ in the robot repo: { sha }, { none: true } or { error }. */
+export async function latestDataCommit(fetchImpl = globalThis.fetch, headers = {}) {
+  const url = `https://api.github.com/repos/${ROBOT_REPO.owner}/${ROBOT_REPO.repo}/commits?path=match-data&sha=${ROBOT_REPO.branch}&per_page=1`
+  let r
+  try { r = await fetchImpl(url, { headers: { Accept: 'application/vnd.github+json', ...headers } }) } catch { return { error: 'GitHub could not be reached.' } }
+  if (r.status === 403 || r.status === 429) return { error: 'GitHub is limiting requests for now.' }
+  if (!r.ok) return { error: `GitHub answered ${r.status}.` }
+  const list = await r.json().catch(() => [])
+  const sha = Array.isArray(list) && typeof list[0]?.sha === 'string' ? list[0].sha : null
+  return sha && /^[0-9a-f]{7,64}$/.test(sha) ? { sha } : { none: true }
+}
+
+/** The automatic import's state, as the page and the connector say it. */
+export function syncSummary(state, files = [], now = Date.now()) {
+  if (!state) return null
+  const failed = (files ?? []).filter((f) => f.status === 'failed')
+  const needs = (files ?? []).filter((f) => f.status !== 'failed' && Array.isArray(f.needs) && f.needs.length)
+  const checked = state.last_checked_at ? Date.parse(state.last_checked_at) : null
+  return {
+    enabled: state.enabled !== false,
+    lastChecked: state.last_checked_at ?? null,
+    stale: state.enabled !== false && (checked === null || now - checked > 30 * 60e3),
+    lastImported: state.last_imported_at ?? null, lastImportedCount: state.last_imported_count ?? null,
+    lastCommit: state.last_commit ?? null, lastError: state.last_error ?? null,
+    failed: failed.map((f) => ({ file: f.file_name, error: f.error ?? 'Could not read this file.', at: f.last_tried_at ?? null })),
+    needs: needs.map((f) => ({ file: f.file_name, matchId: f.match_id ?? null, needs: f.needs })),
+  }
+}
