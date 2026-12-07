@@ -49,3 +49,29 @@ export function upcoming(milestones, today, n = 4) {
   return (milestones ?? []).filter((m) => !m.done).map((m) => ({ ...m, inDays: day(m.due_on) - t }))
     .sort((a, b) => a.inDays - b.inDays).slice(0, n)
 }
+
+// Every role's live weeks (ledger 0048, migration 0062): the week-by-week plan
+// each role keeps on ideabosco.com (idea-app 0547), posted to the FRC task
+// board. Week 0 is before kickoff, 1 to 6 the build and integration weeks,
+// 7 the first event; a phase on this page covers its weeks.
+
+/** The page phase a plan week belongs to. */
+export const weekPhase = (w) => (w <= 0 ? 'before' : w <= 4 ? 'build' : w <= 6 ? 'integrate' : 'compete')
+
+/** A plan week as a reader says it. */
+export const weekName = (w) => (w <= 0 ? 'Before kickoff' : w >= 7 ? 'Event week' : `Week ${w}`)
+
+export const STATE_LABEL = { unposted: 'Not posted', open: 'Open', doing: 'Doing', done: 'Done' }
+
+/** One role's items in one phase, in week order, each marked late when its date passed undone. */
+export function roleWeeks(items, area, phase, today) {
+  const t = day(today)
+  return (items ?? []).filter((i) => i.area === area && weekPhase(i.week) === phase)
+    .map((i) => ({ ...i, late: i.state !== 'done' && !!i.due_on && day(i.due_on) < t }))
+    .sort((a, b) => a.week - b.week)
+}
+
+/** Done over all items of one role in one phase. */
+export function roleProgress(items) {
+  return { done: items.filter((i) => i.state === 'done').length, of: items.length }
+}
