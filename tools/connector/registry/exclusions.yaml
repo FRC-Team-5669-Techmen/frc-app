@@ -19,6 +19,7 @@ functions:
   get_calendar_token: "reads the calendar feed secret; a secret is never handed to a chat"
   rotate_calendar_token: "replaces the signed-in account's private calendar feed link; a secret is never handed to a chat"
   register_driver_document: "records an uploaded license or insurance photo, and the connector carries no file bytes"
+  scouting_field_push: "service role only: the Nexus webhook moves the field match with nobody signed in; no account may call it"
 
 edge:
   scouting-dispatch: "not a separate tool: scouting_save at confirm dispatches its committed delivery request with the same user JWT"
@@ -33,6 +34,7 @@ edge:
 routes:
   api/discord-week-ahead.js: "the Sunday Discord schedule post, run by the Vercel cron with its own secret; not a person's action"
   api/tba.js: "a read-only public feed of The Blue Alliance's event pages (ledger 0035); writes nothing and reads no team data, so it is not an action"
+  api/nexus-webhook.js: "Nexus pushes the field queue here with its own token, so shift pings follow the field (ledger 0037); not a person's action"
   api/nexus.js: "a read-only proxy of the Nexus field queue for one event (2026-12-06); writes nothing and reads no team data, so it is not an action"
 
 # table_writes: none, and none may be added. Since ledger 0014 every page
