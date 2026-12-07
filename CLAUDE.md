@@ -76,12 +76,12 @@ One file per subsystem under [`docs/subsystems/`](docs/subsystems/), moved there
 - **Driver leaderboard**: `/drivers`, drive time, MoSim, coach ratings, one Driver Score per season in `src/driverScore.js` (0029). [`docs/subsystems/drivers.md`](docs/subsystems/drivers.md)
 - **Human player leaderboard**: `/human-player`, accuracy, rate and match-run drills counted live, one Human Player Score per season in `src/humanPlayerScore.js` (0033). [`docs/subsystems/human-player.md`](docs/subsystems/human-player.md)
 - **Robot match log**: `/robot/matches`, one record per match from the robot's file or the Match Sim page, import from GitHub, trends and compare (0038). [`docs/subsystems/robot-matches.md`](docs/subsystems/robot-matches.md)
+- **Robot design calculators**: `/robot/calc`, motors, drivetrain, arm, elevator, shooter, roller, belts and reference tables, pure math in `src/calc/` with a sourced motor file, every input in the URL (ledger 0041). [`docs/subsystems/robot-calculators.md`](docs/subsystems/robot-calculators.md)
 - **Connector**: Claude acting as the admin through `/mcp` (0018); every write via `src/writeVia.js` (0019). [`docs/subsystems/connector.md`](docs/subsystems/connector.md)
 
 ### Roadmap (planned modules)
 
 - Field validation of the new scouting system on real iPhone and Android devices.
-- Calculators and reference tables for robot design.
 - Automated FRC learning environment so students can build skills and take on more responsibility during the season. Offseason priority.
 - Job and task list with assignment to members.
 

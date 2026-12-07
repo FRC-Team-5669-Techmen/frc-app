@@ -9,6 +9,13 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2026-12-07', title: 'Robot design calculators', route: '/robot/calc', items: [
+    'Robot now has Design calculators: motor curves, drivetrain speed and wheel slip, arm, elevator and climber, shooter spin-up and recovery, intake roller, and belt and chain center distance.',
+    'Every calculator starts on our 2026 robot. Move a slider and the chart moves with it.',
+    'Switch between metric and imperial, and between the vendor sheet and dyno motor data.',
+    'The address bar holds every number, so you can send a design to a teammate as a link.',
+    'Tables has our CAN IDs, bolt and tap sizes, gear and belt pitch, and wire size for each breaker.',
+  ] },
   { date: '2026-12-02', title: 'Easier on phones and keyboards', items: [
     'Typing in a search box or form on an iPhone no longer zooms the whole page in.',
     'Pop-up panels close with Escape and keep the keyboard inside them until they close. Screen readers announce each one by its title.',

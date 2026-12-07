@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { batteryBoard } from './batteries'
 import { normEmail, isHeld } from './ideaCerts'
-import { IconBattery, IconJobs, IconStatus, IconSkills, IconAuto, IconClock, IconWheel, IconThrow, IconRobot } from './navIcons'
+import { IconBattery, IconJobs, IconStatus, IconSkills, IconAuto, IconClock, IconWheel, IconThrow, IconRobot, IconCalc } from './navIcons'
 import { leaderboard } from './driverScore'
 import { leaderboard as hpLeaderboard } from './humanPlayerScore'
 import { resolveCurrentSeason } from './seasons'
@@ -61,7 +61,7 @@ export default function RobotPage({ session, hasRole = () => false }) {
       <header className="hub-head">
         <span className="hub-eyebrow">Robot</span>
         <h1 className="hub-title">Robot</h1>
-        <p className="hub-sub">Batteries, autos, drivers, human players, the match simulator, the match log, jobs, sub-teams and certifications.</p>
+        <p className="hub-sub">Batteries, autos, drivers, human players, the match simulator, the match log, design calculators, jobs, sub-teams and certifications.</p>
       </header>
       <div className="hub-grid hub-grid-robot">
         <HubTile to="/batteries" icon={<IconBattery />} title="Batteries" tone={b?.check ? 'alert' : null} tour="robot-batteries"
@@ -82,6 +82,9 @@ export default function RobotPage({ session, hasRole = () => false }) {
         <HubTile to="/robot/matches" icon={<IconRobot />} title="Match log" tour="robot-matches"
           big={s.matches ? s.matches.total : null} bigLabel="matches logged"
           line={s.matches ? (s.matches.last ? `Last ${new Date(s.matches.last).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'America/Los_Angeles' })} · trends and compare` : 'Import the robot’s match files') : 'Not set up yet'} />
+        <HubTile to="/robot/calc" icon={<IconCalc />} title="Design calculators" tour="robot-calc"
+          big={null} bigLabel=""
+          line="Motors, drivetrain, arm, elevator, shooter, roller, belts and reference tables" />
         <HubTile to="/jobs" icon={<IconJobs />} title="Jobs" tour="robot-jobs"
           big={s.jobs ? s.jobs.mine : null} bigLabel="yours"
           line={s.jobs ? `${s.jobs.open} open to claim` : ' '} />

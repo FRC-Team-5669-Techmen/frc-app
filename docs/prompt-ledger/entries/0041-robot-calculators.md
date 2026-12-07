@@ -3,4 +3,4 @@
 - Model: Opus 5.5. Mode: parallel worktrees, landed on main one at a time by the thread after the full solo gate.
 - Owns: src/calc/ (new), route /robot/calc, docs/subsystems/robot-calculators.md, docs/history/robot-calculators-0041.md
 - Migration permitted: no.
-- Status: in flight
+- Status: built on claude/lane-0041-calc (resumed after a usage-limit cutoff), full gate green, not pushed; the thread lands it on main.
