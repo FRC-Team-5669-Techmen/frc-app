@@ -68,6 +68,7 @@ const RostersPage        = lazy(() => import('./RostersPage'))
 const ScoutingPage       = lazy(() => import('./ScoutingPage'))
 const PickBoard          = lazy(() => import('./scouting/PickBoard'))
 const PitDisplayPage     = lazy(() => import('./PitDisplayPage'))
+const MatchStrategyPage  = lazy(() => import('./MatchStrategyPage'))
 const OfflineScouting    = lazy(() => import('./scouting/OfflineScouting'))
 const SurveyPage         = lazy(() => import('./SurveyPage'))
 const SurveysAdmin       = lazy(() => import('./SurveysAdmin'))
@@ -469,6 +470,8 @@ export default function App() {
           {/* The pit display (ledger 0045): the TV in our pit. Students and staff; the page gates parents. ?tv=1 hides this layout's chrome. */}
           <Route path="/pit"             element={<PitDisplayPage session={session} hasRole={hasRole} />} />
           <Route path="/pit/:eventId"    element={<PitDisplayPage session={session} hasRole={hasRole} />} />
+          <Route path="/strategy/:eventId" element={<MatchStrategyPage session={session} hasRole={hasRole} />} />
+          <Route path="/strategy/:eventId/:matchKey" element={<MatchStrategyPage session={session} hasRole={hasRole} />} />
           <Route path="/rosters"         element={<RostersPage session={session} hasRole={hasRole} />} />
           <Route path="/rosters/:id"     element={<RostersPage session={session} hasRole={hasRole} />} />
           <Route path="/emergency-info"  element={<EmergencyInfoPage session={session} hasRole={hasRole} />} />

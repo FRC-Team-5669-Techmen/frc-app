@@ -94,6 +94,7 @@ const FEATURES = Object.freeze([
   'verify-hours',
   'pick-board',
   'pit-display',
+  'match-strategy',
   'my-schedule',
   'event-link',
   'desktop-layout',

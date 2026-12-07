@@ -6,7 +6,7 @@
   .activity-body, .rd-body, .squad-body, .ar-body, .roster-body,
   .hub-wrap, .ba-wrap, .mt-wrap, .dr-wrap, .hp-wrap, .st-wrap, .rb-wrap,
   .sc-wrap, .pk-wrap, .ms-wrap, .ap-wrap, .fbp-wrap, .an-wrap, .sa-wrap, .sop-wrap,
-  .eh-page, .ehm-page, .sv-wrap, .pb-wrap) {
+  .eh-page, .ehm-page, .sv-wrap, .pb-wrap, .stg-wrap) {
   width: 100%; max-width: var(--page-width); min-width: 0; box-sizing: border-box; margin-inline: auto;
 }
 :root :is(.profile-preferences, .lh-compose, .lh-history, .sch-calendar, .sch-day-detail, .ar-access, .sa-sidebar, .mt-record, .mt-community) { min-width: 0; }
@@ -24,7 +24,7 @@
     .ic-body, .vh-body, .rp-body, .activity-body, .rd-body, .squad-body,
     .ar-body, .roster-body, .hub-wrap, .ba-wrap, .mt-wrap, .dr-wrap, .hp-wrap,
     .st-wrap, .rb-wrap, .sc-wrap, .pk-wrap, .ms-wrap, .ap-wrap, .fbp-wrap,
-    .an-wrap, .sa-wrap, .sop-wrap, .eh-page, .ehm-page, .sv-wrap) {
+    .an-wrap, .sa-wrap, .sop-wrap, .eh-page, .ehm-page, .sv-wrap, .stg-wrap) {
     padding-inline: var(--page-gap); padding-top: 1.75rem;
   }
   /* One horizontal navigation row, aligned with the working area. */

@@ -8,7 +8,7 @@ export const CONTENT = [
   '.jobs-body', '.mp-body', '.profile-body', '.sv-wrap', '.pb-wrap', '.ic-body',
   '.hb-body', '.eh-page', '.ehm-page', '.ba-wrap', '.hub-wrap', '.rb-wrap',
   '.ms-wrap', '.pd-wrap', '.mt-wrap', '.dr-wrap', '.hp-wrap', '.ms-screen', '.rm-wrap',
-  '.rmd-wrap', '.st-wrap', '.sc-wrap', '.pk-wrap', '.vh-body', '.rp-body',
+  '.rmd-wrap', '.st-wrap', '.sc-wrap', '.pk-wrap', '.stg-wrap', '.vh-body', '.rp-body',
   '.activity-body', '.rd-body', '.sop-wrap', '.squad-body', '.ar-body',
   '.ap-wrap', '.sa-wrap', '.roster-body', '.fbp-wrap', '.an-wrap', '.cnx-card',
   '.checkin-content', '.checkin-wrap', '.pr-card', '.login-card', '.landing-wrap',

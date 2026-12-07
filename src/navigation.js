@@ -16,6 +16,7 @@ const CHOOSERS = Object.freeze({
   '/roles/:eventId': ['/rosters', 'Choose an event, then Role board'],
   '/scouting/:eventId': ['/scouting', 'Choose an event'],
   '/scouting/:eventId/board': ['/scouting', 'Choose an event, then Pick board'],
+  '/strategy/:eventId': ['/scouting', 'Choose an event, then Match strategy'],
   '/meet/:eventId': ['/meet', 'Choose a competition'],
   '/robot/matches/:id': ['/robot/matches', 'Choose a match'],
   '/join/:eventId': ['/join', 'Choose your student and trip'],
@@ -30,6 +31,7 @@ const WORDS = Object.freeze({
   '/drivers': 'drive practice mosim leaderboard',
   '/scouting': 'scout lead assignments offline prepare',
   '/pit': 'tv monitor screen queue next match countdown alliance partners opponents battery rankings kiosk',
+  '/strategy/:eventId': 'plan drive coach must win predicted score whiteboard draw auto',
   '/robot/calc': 'calculator calc gear ratio motor kraken neo falcon belt chain pulley center distance flywheel shooter elevator climber arm drivetrain swerve can bolt tap wire breaker',
   '/driver-docs': 'license insurance transport paperwork',
 })
@@ -44,9 +46,10 @@ export function pageCommands({ isStaff = false, isAdmin = false, isParent = fals
     if (g.path === '/connector/*') to = '/connector'
     else if (g.path === '/members/:id') { to = memberId ? `/members/${encodeURIComponent(memberId)}` : '/hours'; hint = 'Your member page. Open other members from Team Hours.' }
     else if (CHOOSERS[g.path]) {
-      const match = pathname.match(/^\/(scouting|roles|meet|trips|rosters|robot\/matches)\/([^/]+)(?:\/|$)/)
+      const match = pathname.match(/^\/(scouting|strategy|roles|meet|trips|rosters|robot\/matches)\/([^/]+)(?:\/|$)/)
       const family = g.path.split('/:')[0].slice(1)
-      if (match && (match[1] === family || (['roles', 'rosters'].includes(family) && ['roles', 'rosters'].includes(match[1])))) {
+      const same = pair => pair.includes(family) && pair.includes(match[1])
+      if (match && (match[1] === family || same(['roles', 'rosters']) || same(['scouting', 'strategy']))) {
         to = g.path.replace(/:[^/]+/, match[2])
       } else [to, hint] = CHOOSERS[g.path]
     }

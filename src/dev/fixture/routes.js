@@ -64,6 +64,8 @@ export const ROUTES = Object.freeze([
   { path: '/scouting/:eventId/board', url: '/scouting/16000000-0000-4000-8000-000000000001/board', group: 'member', label: 'Pick board' },
   { path: '/pit', url: '/pit', group: 'member', label: 'Pit display (opens the next competition)' },
   { path: '/pit/:eventId', url: '/pit/16000000-0000-4000-8000-000000000001', group: 'member', label: 'Pit display' },
+  { path: '/strategy/:eventId', url: '/strategy/16000000-0000-4000-8000-000000000001', group: 'member', label: 'Match strategy' },
+  { path: '/strategy/:eventId/:matchKey', url: '/strategy/16000000-0000-4000-8000-000000000001/qm46', group: 'member', label: 'Match strategy (one match)' },
   { path: '/rosters', url: '/rosters', group: 'member', label: 'Event rosters' },
   { path: '/leaderboard', url: '/leaderboard', group: 'member', label: 'Hours leaderboard' },
   { path: '/status-reports', url: '/status-reports', group: 'member', label: 'Sub-team status' },
