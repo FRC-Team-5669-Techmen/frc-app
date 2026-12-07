@@ -468,3 +468,7 @@
 .sc-ping-set { display: grid; gap: 4px; font-size: 12px; color: var(--steel); }
 .sc-ping-set select, .sc-ping-set input { min-height: 44px; }
 .sc-now-meet input { width: min(260px, 100%); }
+/* Meet a team, the pit display and match strategy sit beside New observation, so the analysis starts higher (ledgers 0045, 0046). */
+.sc-quicklinks { display: flex; flex-wrap: wrap; gap: 8px; }
+.sc-head-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; }
+@media (max-width: 700px) { .sc-head { flex-wrap: wrap; } .sc-head-actions { justify-content: flex-start; } }

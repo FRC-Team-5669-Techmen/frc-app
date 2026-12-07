@@ -23,6 +23,7 @@
  *  - no horizontal scroll, 44 px targets on the phone.
  */
 import { fixtureResults } from '../../../src/dev/fixture/features/pickboard.js'
+import { P } from './_util.mjs'
 
 const EVENT = '16000000-0000-4000-8000-000000000001'
 const LIST = `/strategy/${EVENT}`
@@ -110,6 +111,8 @@ export default {
 
     await t.step('the drive coach edits, then edits with no signal', async () => {
       t.as('coach')
+      // Riley becomes the event's drive coach here, not in the shared seed, so other specs' role counts stay put.
+      await t.page.evaluate(({ e, m, by }) => window.__fx.insert('event_roles', { event_id: e, member_id: m, role: 'drive_coach', reason: 'Drive coach for the fixture event', assigned_by: by }), { e: EVENT, m: P.student2.id, by: P.mentor.id })
       await t.open(ONE, { persona: 'student2', ready: '[data-field-pad]' })
       await t.waitFor(() => document.querySelector('[data-field-pad]')?.dataset.strokes === '1')
       t.eq('Riley, the drive coach, may edit', await t.evaluate(() => document.querySelector('[data-strategy-match]')?.dataset.editable), 'yes')

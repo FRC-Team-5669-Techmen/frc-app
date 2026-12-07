@@ -300,7 +300,7 @@ function Pit({ uid, eventId }) {
         <span className="pd-eyebrow">Robot last match</span>
         {lastRobot ? <>
           <strong className="pd-big pd-label">{lastRobot.match_label || '--'}</strong>
-          <span className="pd-sub">{shots(lastRobot) ?? '--'} shots · min {lastRobot.battery_min ?? '--'} V · {lastRobot.brownouts ?? '--'} brownouts</span>
+          <span className="pd-sub">{[shots(lastRobot) != null && `${shots(lastRobot)} shots`, lastRobot.battery_min != null && `battery low ${lastRobot.battery_min} V`, lastRobot.brownouts != null && `${lastRobot.brownouts} brownouts`].filter(Boolean).join(' · ') || 'No telemetry in this file'}</span>
           <span className="pd-age">{freshness(lastRobot.started_at, now).text}</span>
         </> : <><strong className="pd-big">--</strong><span className="pd-sub">{robot?.missing ? 'Robot match log not set up yet.' : 'No robot file yet.'}</span></>}
       </div>

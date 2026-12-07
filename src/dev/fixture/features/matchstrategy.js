@@ -2,9 +2,8 @@
 // ledger 0046). A port of 0060's rules for browser workflows; the SQL is
 // proven by 0060_match_strategy_rls_test.sql and tools/sql-harness/mutants-0060.mjs.
 //
-// Seed: Riley (student2) is the drive coach for the Fixture Regional scouting
-// event (an event_roles row), so a spec can show a coach editing while Sam,
-// an ordinary scout, only reads.
+// Riley (student2) becomes the drive coach in the match-strategy spec itself
+// (an event_roles row it inserts), so the shared seed stays as other specs expect.
 import { planProblem } from '../../../strategy/plan.js'
 
 const EVENT = '16000000-0000-4000-8000-000000000001'
@@ -42,9 +41,6 @@ export default {
   migration: '0060',
   creates: { tables: ['match_strategy', 'match_strategy_plays'], rpcs: ['match_strategy_get', 'match_strategy_save', 'match_strategy_plays_save'] },
   visible: { match_strategy: () => false, match_strategy_plays: () => false },
-  seed: ({ ids }) => ({
-    event_roles: [{ event_id: EVENT, member_id: ids.student2, role: 'drive_coach', reason: 'Drive coach for the fixture event', assigned_by: ids.mentor }],
-  }),
   rpcs: {
     match_strategy_get: (ctx) => {
       if (!eligible(ctx)) return fail('Match strategy is for students and staff who can scout.', '42501')
