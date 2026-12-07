@@ -18,7 +18,7 @@ import { AUTO_READY_STREAK, RATE_WINDOW, resultLabel, routineBoard } from '../..
 import { boardView, roleLabel } from '../../../src/roleBoard.js'
 import { roleRuleIssues } from '../../../src/roleRules.js'
 import { KIND_LABELS, REAL_KINDS, shots, counted, wasted, filterMatches, driverTrends, batteryTrends, compareMatches, notReadyReasons, parseMatchFile, planImport, importLinks, listRobotFiles, rawFileUrl,
-  readPower, fetchBatteryHistory, parseBatteryHistory, planLoadTests, loadTestRows } from '../../../src/robotMatches.js'
+  readPower, fetchBatteryHistory, parseBatteryHistory, planLoadTests, loadTestRows, telemetrySections, autoResultOf, syncSummary } from '../../../src/robotMatches.js'
 import { groupByTeam, tagLabel } from '../../../src/meetTeam.js'
 import { boardView as pickBoardView } from '../../../src/scouting/board.js'
 import { PRIORS } from '../../../src/scouting/priors/index.js'
@@ -263,6 +263,26 @@ async function robotMatchContext(ctx) {
   }
   ctx.cache.set('robot_matches', out)
   return out
+}
+
+/**
+ * The automatic import's state (0056, ledger 0042): last check, last import,
+ * the files it could not read and the imported files waiting on a choice.
+ * null before 0056 is applied (the match log works without it).
+ */
+async function robotAutoImportStatus(ctx) {
+  const [st, files] = await Promise.all([
+    ctx.backend.select(ctx.session, { table: 'robot_match_sync', columns: ['enabled', 'last_checked_at', 'last_change_at', 'last_commit', 'last_imported_at', 'last_imported_count', 'last_error'], limit: 1 }),
+    ctx.backend.select(ctx.session, { table: 'robot_match_sync_files', columns: ['file_name', 'status', 'error', 'needs', 'match_id', 'tries', 'last_tried_at'], order: [['last_tried_at', 'desc']], limit: 200 }),
+  ])
+  if (st.error || !st.data?.[0]) return null
+  const x = syncSummary(st.data[0], files.error ? [] : files.data)
+  return {
+    on: x.enabled, every: '10 minutes', last_checked: x.lastChecked ? laClock(x.lastChecked) : 'never', last_match_imported: x.lastImported ? laClock(x.lastImported) : 'never',
+    last_imported_count: x.lastImportedCount, schedule_looks_stopped: x.stale, last_error: x.lastError,
+    files_that_failed: x.failed.map((f) => ({ file: f.file, reason: f.error, last_tried: f.at ? laClock(f.at) : null })),
+    imported_but_needs_a_choice: x.needs.map((f) => ({ file: f.file, needs: f.needs })),
+  }
 }
 
 function robotMatchLine(m, c) {
@@ -980,6 +1000,7 @@ const READS = {
     return {
       status: 'ok', count: shown.length, listed: Math.min(limit, shown.length),
       matches: shown.slice(0, limit).map((m) => robotMatchLine(m, ctxm)),
+      auto_import: await robotAutoImportStatus(ctx),
       ...(a.trends ? {
         drivers: driverTrends(shown, ctxm.nameOf).map((d) => ({ driver: d.name, matches: d.matches, avg_shots: round1(d.avg.shots), avg_shots_at_closed_hub: round1(d.avg.wasted), avg_balls_in_counted: round1(d.avg.counted), avg_ready_pct: round1(d.avg.ready), avg_hang_s: round1(d.avg.hang), shots_by_match: d.points.map((p) => p.shots) })),
         batteries: batteryTrends(shown, ctxm.labelOf).map((b) => ({ battery: b.label, matches: b.runs, lowest_volts: b.lowest, avg_min_volts: round1(b.avgMin), brownouts: b.brownouts, min_volts_by_match: b.points.map((p) => p.min) })),
@@ -1006,8 +1027,13 @@ const READS = {
         const p = readPower(m.power ?? m.raw?.power ?? null)
         return p ? { ...p, verdict_items: verdictItems(p.verdict).map((v) => ({ tag: v.label, text: v.text })), note: 'resistance is battery plus main wiring (robot-measured), not a Battery Beak reading. Times are seconds; matchTime is the match clock.' } : null
       })(),
+      telemetry: (() => {
+        const t = telemetrySections(m.raw)
+        return t ? { schema: t.schema, groups: t.groups.map((g) => ({ group: g.title, fields: Object.fromEntries(g.rows.map((r) => [r.label, r.text])) })), phases: t.phases, timeline_entries: t.events } : null
+      })(),
+      auto_result: autoResultOf(m.raw),
       robot_file: m.raw, file_name: m.file_name, schema_version: m.schema_version,
-      note: m.raw ? 'robot_file is the whole file the robot wrote, every field kept.' : 'This match was logged on the Match Sim page only; the robot file has not been imported.',
+      note: m.raw ? 'telemetry is every field of the robot file with its label and unit ("--" = not recorded, never 0); robot_file is the whole file the robot wrote, every field kept.' : 'This match was logged on the Match Sim page only; the robot file has not been imported.',
     }
   },
 

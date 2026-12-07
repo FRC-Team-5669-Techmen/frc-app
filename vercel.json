@@ -37,6 +37,10 @@
     {
       "path": "/api/discord-week-ahead",
       "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/robot-match-sync",
+      "schedule": "0 13 * * *"
     }
   ],
   "headers": [

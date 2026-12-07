@@ -6,6 +6,7 @@ import { displayName } from './names'
 import { CAP_ROBOT_MATCHES } from './permissions'
 import { KINDS, KIND_LABELS, REAL_KINDS, shots, counted, wasted, driverTrends, batteryTrends, compareMatches, filterMatches, fmt } from './robotMatches'
 import RobotMatchImport from './RobotMatchImport'
+import RobotMatchAutoImport from './RobotMatchAutoImport'
 import './BatteriesPage.css'
 import './RobotMatches.css'
 
@@ -117,6 +118,7 @@ export default function RobotMatchesPage({ hasRole = () => false }) {
         <span><b>{matches.filter((m) => m.file_name).length}</b>from the robot</span>
         <span>{matches[0] ? `Last ${when(matches[0].started_at)}` : 'None yet'}</span>
       </div>
+      <RobotMatchAutoImport writer={writer} onImported={load} />
       {writer && <RobotMatchImport members={data.members} batteries={data.batteries} routines={data.routines} events={data.events} matches={matches} onDone={load} manageLink={hasRole('admin') ? '/roster?perm=robot.matches' : null} />}
 
       <div className="rm-tabs" data-tour="match-views" role="group" aria-label="View">
