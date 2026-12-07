@@ -1,0 +1,91 @@
+/* /security (SecurityPage.jsx, ledger 0040). Theme tokens only (src/theme.css).
+   Every color is paired with its kind's name in a legend: color is never the
+   only signal. Scoped under .sec-wrap; touches no other page. */
+.sec-wrap {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+}
+.sec-head { display: flex; flex-wrap: wrap; gap: 1rem; justify-content: space-between; align-items: flex-end; }
+.sec-eyebrow { font-family: var(--font-mono); font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--steel); }
+.sec-title { font-family: var(--font-ui); font-size: 1.5rem; font-weight: 800; color: var(--text); margin: 0.2rem 0; }
+.sec-sub { color: var(--muted); margin: 0; max-width: 40rem; }
+.sec-range { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.sec-chip {
+  min-height: 44px;
+  padding: 0 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.sec-chip.is-on { border-color: var(--gold); color: var(--gold); }
+.sec-note { font-family: var(--font-mono); color: var(--muted); margin: 0; }
+.sec-note-fault { color: var(--fault); }
+.sec-link { background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 44px; }
+
+.sec-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1rem;
+  min-width: 0;
+}
+.sec-panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.sec-h2 { font-family: var(--font-ui); font-size: 1rem; font-weight: 700; color: var(--text); margin: 0 0 0.75rem; }
+.sec-count { font-family: var(--font-mono); font-size: 0.85rem; color: var(--steel); }
+.sec-quiet { color: var(--muted); margin: 0.25rem 0; }
+
+.sec-bars {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 160px;
+  padding-top: 0.25rem;
+}
+.sec-bar-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 0.2rem; }
+.sec-bar { flex: 1; width: 100%; display: flex; flex-direction: column-reverse; background: var(--surface-2); border-radius: var(--radius-sm); overflow: hidden; }
+.sec-seg { display: block; width: 100%; min-height: 2px; }
+.sec-bar-n { font-family: var(--font-mono); font-size: 0.7rem; color: var(--steel); min-height: 1em; }
+.sec-axis { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 0.75rem; color: var(--steel); margin-top: 0.25rem; }
+
+.sec-tone-gold { background: var(--gold); }
+.sec-tone-fault { background: var(--fault); }
+.sec-tone-warn { background: var(--warn); }
+.sec-tone-steel { background: var(--steel); }
+.sec-tone-muted { background: var(--muted); }
+
+.sec-legend { list-style: none; display: flex; flex-wrap: wrap; gap: 0.4rem 1rem; padding: 0; margin: 0.75rem 0 0; font-size: 0.85rem; color: var(--text); }
+.sec-legend li { display: flex; align-items: center; gap: 0.4rem; }
+.sec-swatch { display: inline-block; width: 0.8rem; height: 0.8rem; border-radius: 2px; flex: none; }
+
+.sec-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; }
+.sec-kinds, .sec-people, .sec-sites, .sec-recent { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.sec-kinds li, .sec-sites li { display: flex; align-items: center; gap: 0.5rem; }
+.sec-kind-label { flex: 1; color: var(--text); min-width: 0; }
+.sec-kind-n, .sec-person-n { font-family: var(--font-mono); color: var(--text); }
+.sec-sites li span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.sec-people li { display: grid; grid-template-columns: 1fr auto; gap: 0.1rem 0.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+.sec-person { color: var(--text); font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.sec-person-line { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); }
+
+.sec-details { margin-top: 0.5rem; }
+.sec-details summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-family: var(--font-ui); font-weight: 600; color: var(--text); }
+.sec-dl { margin: 0.25rem 0 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.sec-dl dt { font-weight: 600; color: var(--text); }
+.sec-dl dd { margin: 0; color: var(--muted); font-size: 0.9rem; }
+.sec-recent li { display: flex; flex-direction: column; gap: 0.1rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border); }
+.sec-when { font-family: var(--font-mono); font-size: 0.8rem; color: var(--steel); }
+.sec-what { color: var(--text); overflow-wrap: anywhere; }
+.sec-who { color: var(--muted); font-size: 0.9rem; }
+.sec-detail { font-family: var(--font-mono); font-size: 0.8rem; color: var(--muted); }
+.sec-small { color: var(--muted); font-size: 0.9rem; margin: 0.25rem 0; }

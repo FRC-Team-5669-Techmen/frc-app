@@ -29,7 +29,7 @@ describe('the Team admin catalog', () => {
     expect(l.groups.flatMap((g) => g.tools).some((t) => t.path === '/verify-hours')).toBe(false)
     const quiet = manageLayout({}, { isAdmin: true })
     expect(quiet.waiting).toEqual([])
-    expect(quiet.groups[0].tools.map((t) => t.path)).toEqual(['/signouts', '/access-requests', '/feedback'])
+    expect(quiet.groups[0].tools.map((t) => t.path)).toEqual(['/signouts', '/access-requests', '/feedback', '/security'])
   })
   it('the filter finds a tool by title or by a word it answers to; nonsense finds nothing', () => {
     expect(manageLayout({}, { query: 'carpool' }).filtered.map((t) => t.path)).toEqual(['/trips'])

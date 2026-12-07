@@ -433,11 +433,12 @@ begin
                      'public.idea_cert_caller_holds(text)'::regprocedure, 'public._idea_cert_map_jobs()'::regprocedure)
        and not (p.prosecdef and coalesce(array_to_string(p.proconfig, ','), '') like '%search_path=public%')
     union all
+    -- 0054 (the security watch) moves the body to claim_task__unwatched.
     select 'claim_task still reads member_skills or task_required_skills'
-     where (select prosrc from pg_proc where oid = 'public.claim_task(uuid)'::regprocedure) ~ '(member_skills|task_required_skills)'
+     where (select prosrc from pg_proc where oid = coalesce(to_regprocedure('public.claim_task__unwatched(uuid)'), 'public.claim_task(uuid)'::regprocedure)) ~ '(member_skills|task_required_skills)'
     union all
     select 'claim_task does not read task_idea_cert_requirements'
-     where (select prosrc from pg_proc where oid = 'public.claim_task(uuid)'::regprocedure) !~ 'task_idea_cert_requirements'
+     where (select prosrc from pg_proc where oid = coalesce(to_regprocedure('public.claim_task__unwatched(uuid)'), 'public.claim_task(uuid)'::regprocedure)) !~ 'task_idea_cert_requirements'
     union all
     select 'idea_cert_caller_holds does not check status and expiry'
      where (select prosrc from pg_proc where oid = 'public.idea_cert_caller_holds(text)'::regprocedure) !~ 'status = ''active'''

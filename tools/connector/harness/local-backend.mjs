@@ -52,6 +52,7 @@ export async function localBackend() {
     async tokenByAccess(h) { return tokenRow(await one('select * from public.connector_tokens where access_hash = $1', [h])) },
     async rotate() { return null },
     async revokeByHash() { return false },
+    async noteSecurity(memberId, detail) { try { await pool.query('select public.security_watch_record($1, $2, $3)', ['connector', memberId ?? null, String(detail ?? '').slice(0, 200)]) } catch { /* best effort */ } },
     async revokeToken(id, by) { await pool.query('update public.connector_tokens set revoked_at = now(), revoked_by = $2 where id = $1 and revoked_at is null', [id, by]) },
     async touchToken(id, now) { await pool.query('update public.connector_tokens set last_used_at = $2 where id = $1', [id, iso(now)]) },
     async storeConfirmation(c) {

@@ -152,6 +152,13 @@ export function supabaseConnectorBackend() {
       const { error } = await serviceClient().from('connector_tokens').update({ revoked_at: new Date().toISOString(), revoked_by: by }).eq('id', id).is('revoked_at', null)
       if (error) unavailable(error)
     },
+    // The security watch (0054): connector misuse noted for staff. Best
+    // effort: a failure here never changes the answer the caller gets.
+    async noteSecurity(memberId, detail) {
+      try {
+        await serviceClient().rpc('security_watch_record', { p_kind: 'connector', p_member: memberId ?? null, p_detail: String(detail ?? '').slice(0, 200) })
+      } catch { /* never breaks the caller */ }
+    },
     async touchToken(id, now) {
       const { error } = await serviceClient().from('connector_tokens').update({ last_used_at: iso(now) }).eq('id', id)
       if (error) unavailable(error)

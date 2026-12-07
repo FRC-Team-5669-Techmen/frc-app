@@ -252,7 +252,12 @@ export async function handleAuthorizeDecision(request, origin, deps) {
       if (deps.isSchemaMissing?.(may.error)) return json(404, { status: 'not_found' })
       throw new ConnectorUnavailable(may.error.message)
     }
-    if (may.data !== true) return json(404, { status: 'not_found' })
+    if (may.data !== true) {
+      // The security watch (0054): a signed-in account that may not connect
+      // opened the consent card. Noted best effort; the answer is unchanged.
+      try { await deps.backend.noteSecurity?.(user.id, 'the connector consent card, opened by an account that may not connect') } catch { /* never breaks the caller */ }
+      return json(404, { status: 'not_found' })
+    }
     const settings = await deps.backend.settings()
     if (!settings.enabled) return json(200, { status: 'switched_off' })
     if (body.decision === 'deny') return json(200, { status: 'redirect', redirect: denyRedirect(check.request) })

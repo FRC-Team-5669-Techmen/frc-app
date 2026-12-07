@@ -76,6 +76,7 @@ export const ROUTES = Object.freeze([
   { path: '/reports', url: '/reports', group: 'staff', label: 'Reports' },
   { path: '/activity', url: '/activity', group: 'staff', label: 'Activity' },
   { path: '/readiness', url: '/readiness', group: 'staff', label: 'Readiness' },
+  { path: '/security', url: '/security', group: 'staff', label: 'Security watch' },
   { path: '/signouts', url: '/signouts', group: 'staff', label: 'Sign-out approvals' },
   { path: '/standing/team', url: '/standing/team', group: 'staff', label: 'Team standing' },
   { path: '/squad', url: '/squad', group: 'staff', label: 'Squad' },

@@ -105,11 +105,13 @@ create function pg_temp.rec(p_n int, p_check text, p_pass boolean, p_detail text
   insert into t0014_results values (p_n, p_check, case when p_pass then 'PASS' else 'FAIL' end, p_detail);
 $fn$;
 
+-- 0054 (the security watch) moves a watched body to <name>__unwatched;
+-- read that body when it exists.
 do $checks$
 declare
   f t0014_fx;
   r text; v text; req uuid; req_d uuid; switcher uuid;
-  modern boolean := position('Finish build sign-out approval first' in pg_get_functiondef('public.switch_to_fll(text,boolean,text)'::regprocedure)) > 0;
+  modern boolean := position('Finish build sign-out approval first' in pg_get_functiondef(coalesce(to_regprocedure('public.switch_to_fll__unwatched(text,boolean,text)'), 'public.switch_to_fll(text,boolean,text)'::regprocedure))) > 0;
 begin
   select * into f from t0014_fx;
 

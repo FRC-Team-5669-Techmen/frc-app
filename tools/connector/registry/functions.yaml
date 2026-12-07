@@ -196,6 +196,13 @@ admin_set_member_status_bulk:
   describe: Mark many members active, inactive or alumni in one change, with the reason.
   level: confirm
 
+# ledger 0040: the security watch (0054). A read: the body only counts rows.
+# The generated layer called it a change because its helper's catalog query
+# names the EXECUTE privilege, which the write scan reads as dynamic SQL.
+security_watch_summary:
+  describe: Refused attempts to reach what someone may not, by day, kind and person, for the last N days (staff only).
+  level: read
+
 team_attendance_summary:
   describe: Every member with signed-in hours, check-ins, last check-in, logged hours, application and trip sign-ups.
   level: read
