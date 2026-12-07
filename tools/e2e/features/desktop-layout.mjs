@@ -25,14 +25,14 @@ export async function run(t) {
           t.check('selected record uses the available layout', t.isPhone ? positions.detailWidth <= 375 : positions.detailLeft >= positions.listRight, JSON.stringify(positions))
         }
         const columns = p.path === '/dashboard' ? p.persona === 'parent' ? '.ph-body' : '.mb-grid'
-          : ({ '/profile': '.profile-body', '/schedule': '.sch-month', '/my-hours': '.mh-body', '/log-hours': '.lh-body', '/surveys': '.sa-wrap', '/updates': '.upd-timeline', '/meet': '.mt-events', '/rosters': '.st-roster-index', '/survey': '.sv-wrap > form', '/robot': '.hub-grid-robot', '/batteries': '.ba-board', '/my-schedule': '.ms-list', '/access-requests': '.ar-body', '/certifications': '.ic-certs' })[p.path]
+          : ({ '/profile': '.profile-body', '/schedule': '.sch-month', '/my-hours': '.mh-body', '/log-hours': '.lh-body', '/surveys': '.sa-wrap', '/updates': '.upd-timeline', '/meet': '.mt-events', '/rosters': '.st-roster-index', '/survey': '.sv-wrap > form', '/robot': '.hub-grid-robot', '/batteries': '.ba-board', '/my-schedule': '.ms-list', '/access-requests': '.ar-body', '/certifications': '.ic-section[data-testid="ic-catalog"]' })[p.path]
         if (columns && p.persona !== 'pending' && !p.action) {
           const n = await t.page.locator(columns).count()
           if (!t.isPhone) t.check('desktop working layout is present', n > 0, columns)
           if (n) {
             const actual = await t.page.locator(columns).first().evaluate(el => {
               const s = getComputedStyle(el)
-              return s.display === 'grid' ? s.gridTemplateColumns.split(' ').length : 1
+              return s.display === 'grid' ? s.gridTemplateColumns.split(' ').length : (parseInt(s.columnCount, 10) || 1)
             })
             t.check('columns match the available width', t.isPhone ? actual === 1 : actual >= 2, `${columns}: ${actual} columns`)
           }

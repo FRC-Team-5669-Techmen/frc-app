@@ -28,6 +28,21 @@ gate. Use it on the original checkout before editing. `--widths`, `--themes`
 and `--only` narrow captures; `features.mjs --widths 375,1440` can replay the old
 two-width suite. Table scrolling stays local; the document never hides overflow.
 
+## Wide-screen gate (ledger 0038)
+
+`desktop-layout` proves a page stays inside its frame; `wide.mjs` proves the
+content actually uses it. `measureWide` rasterises every painted box and text
+line onto a 16px grid and reports `widthShare` (median content row width over
+the viewport; the 80rem frame reads 0.867 at 1440), `foldFill` and `coverage`.
+`wide-screen` (in `features.mjs`) holds a floor per widened route at 1440, 0px
+overflow at every width, and a positive control (/meet squeezed to 40rem must
+read under 0.6). `wide-audit` measures any routes and personas, worst first.
+
+```bash
+node tools/e2e/features.mjs --only wide-screen
+node tools/e2e/wide-audit.mjs --widths 1440,1920x1080 --personas admin,student --shots --out artifacts/wide
+```
+
 Features run sequentially. The three widths of each feature use independent
 browser contexts, stores, clocks and screenshot names and run concurrently;
 `--serial` retains the sequential viewport runner for diagnosis. No assertions,

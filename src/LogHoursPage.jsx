@@ -204,9 +204,9 @@ export default function LogHoursPage({ session }) {
           <div className="lh-loading"><div className="lh-spinner" /></div>
         )}
 
+        {entries !== null && <p className="lh-section-heading">My entries</p>}
         {entries !== null && entries.length > 0 && (
           <>
-            <p className="lh-section-heading">My entries</p>
             <div className="lh-list-wrap">
               {entries.map(entry => (
                 <div key={entry.id} className="lh-entry">
@@ -252,7 +252,7 @@ export default function LogHoursPage({ session }) {
         )}
 
         {entries !== null && entries.length === 0 && (
-          <p className="lh-empty">No entries yet. Log your first hours above.</p>
+          <p className="lh-empty">No entries yet. Hours you log show up here.</p>
         )}
         </section>
 

@@ -155,7 +155,7 @@ function NoPhoto({ isStaff }) {
     load()
   }
   return (
-    <div className="st-wrap">
+    <div className="st-wrap" data-page="no-photo">
       <h1 className="st-title">No-photo list</h1>
       <p className="st-sub">Families who need an exception tell a mentor. Seen by mentors and the media sub-team. Team posts never pair a photo with a full name.</p>
       {msg && <p className="st-msg" role="status">{msg}</p>}
