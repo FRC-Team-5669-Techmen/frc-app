@@ -131,8 +131,8 @@ export async function measureLayout(page) {
 }
 
 export function layoutChecks(m) {
-  // Scouting, the pick board and the design calculators are data tools that use the whole screen (ledger 0041).
-  const maximum = ['sc-wrap', 'pk-wrap', 'cx-wrap'].includes(m.content) ? m.viewport : 1280
+  // Scouting, the pick board, Build season and the design calculators fill a lab monitor on purpose (ledger 0041).
+  const maximum = ['sc-wrap', 'pk-wrap', 'hub-wrap hub-wrap-wide bs', 'cx-wrap'].includes(m.content) ? m.viewport : 1280
   return {
     rendered: m.chars > 30 && m.width > 250 && !m.errorBoundary,
     overflow: m.overflow === 0 && m.escapes.length === 0,

@@ -42,3 +42,7 @@
 .bs-link { display: inline-flex; align-items: center; min-height: 44px; padding: 0 0.7rem; font-family: var(--font-mono); font-size: 0.78rem; color: var(--text); text-decoration: none; background: var(--surface-2); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); }
 .bs-link:hover, .bs-link:focus-visible { color: var(--gold); border-color: var(--gold-dim); }
 @media (max-width: 40rem) { .bs-robot { grid-template-columns: 3.4rem auto; } .bs-donut { width: 3.4rem; height: 3.4rem; } }
+/* A lab monitor gets the whole room (Mr. Pina: dead space is a defect). The
+   15 roles sit in rows of 5 there, so no row is left with one card. */
+.hub-wrap.bs { max-width: min(100%, 160rem); }
+@media (min-width: 100rem) { .bs-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
