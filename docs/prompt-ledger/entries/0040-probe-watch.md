@@ -2,5 +2,5 @@
 - Issued: 2026-12-07 (project thread "Finish every Techmen app ask", Mr. Pina: "full psychopath developer mode")
 - Model: Opus 5.5. Mode: parallel worktrees, landed on main one at a time by the thread after the full solo gate.
 - Owns: supabase/migrations/0054_*, src/ security watch page, connector read, docs/subsystems/connector.md, docs/history/probe-watch-0040.md
-- Migration permitted: yes. Claims: 0054.
+- Migration permitted: yes. Claims: 0054 and 0059 (the watch catches up on 0055 to 0058).
 - Status: in flight
