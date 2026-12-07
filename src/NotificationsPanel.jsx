@@ -19,6 +19,7 @@ const CATEGORIES = [
   { key: 'signout_returned', label: 'Sign-out sent back', hint: 'When a mentor sends your sign-out back, with their note', wired: true },
   { key: 'feedback_reply',  label: 'Feedback answers',   hint: 'When someone answers feedback you sent',        wired: true },
   { key: 'role_reminder',   label: 'Station and ride reminders', hint: '10 minutes before each competition station you are assigned, 15 before your car leaves', wired: true },
+  { key: 'scout_shift',     label: 'Scouting shifts',    hint: 'A couple of matches before your scouting shift starts, and when it ends', wired: true },
   { key: 'event_reminder',  label: 'Event reminders',    hint: 'Before an event or meeting you’re going to',    wired: true },
   { key: 'schedule_change', label: 'Schedule changes',   hint: 'When an event is added, edited, or canceled',   wired: true },
   { key: 'shop_status',     label: 'Shop hours',         hint: 'When the shop opens or closes',                 wired: true },
@@ -37,7 +38,7 @@ const DEFAULT_PREFS = {
   task_signoff: true, event_reminder: true, schedule_change: true,
   shop_status: false, job_assignment: true, skill_signoff: true,
   checkin_reminder: false, parent_digest: true, announcements: true,
-  signout_returned: true, feedback_reply: true, role_reminder: true,
+  signout_returned: true, feedback_reply: true, role_reminder: true, scout_shift: true,
   quiet_hours: { start: '21:00', end: '07:00' },
 }
 

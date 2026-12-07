@@ -457,3 +457,14 @@
 .sc-autoplan > button { justify-self: start; min-height: 44px; }
 .sc-autoplan .sc-help { margin: 0; }
 .sc-autoplan-notes { margin: 0; padding-left: 18px; color: var(--text); font-size: 14px; }
+/* Shift pings (0053): the in-app notice and the lead's settings. */
+.sc-now-ping { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 12px; border: 1px solid var(--gold); border-radius: var(--radius); background: var(--surface-2); }
+.sc-now-ping strong { font: 700 16px/1.2 var(--font-mono); color: var(--gold); }
+.sc-now-ping p { margin: 4px 0 0; color: var(--text); font-size: 14px; overflow-wrap: anywhere; }
+.sc-now-ping-end { border-color: var(--border-strong); }
+.sc-now-ping-end strong { color: var(--text); }
+.sc-now-ping button { min-height: 44px; min-width: 44px; }
+.sc-now-pings summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font: 13px var(--font-mono); color: var(--steel); }
+.sc-ping-set { display: grid; gap: 4px; font-size: 12px; color: var(--steel); }
+.sc-ping-set select, .sc-ping-set input { min-height: 44px; }
+.sc-now-meet input { width: min(260px, 100%); }
