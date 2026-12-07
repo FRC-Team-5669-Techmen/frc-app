@@ -7,9 +7,9 @@ export default {
   "functions_called": 251,
   "registry_functions": 262,
   "reachable": 250,
-  "read": 46,
+  "read": 45,
   "undo": 6,
-  "confirm": 196,
+  "confirm": 197,
   "by_argument": 2,
   "generated": 212,
   "excluded_functions": 12,
@@ -3311,24 +3311,6 @@ export default {
      }
     }
    ]
-  },
-  "build_season_read": {
-   "name": "build_season_read",
-   "source": "generated",
-   "forms": [
-    {
-     "args": [],
-     "returns": "jsonb",
-     "retset": false
-    }
-   ],
-   "writes": false,
-   "gates": [],
-   "called_from": [
-    "src/BuildPage.jsx"
-   ],
-   "describe": "Build season read (a read).",
-   "level": "read"
   },
   "can_approve_signouts": {
    "name": "can_approve_signouts",
@@ -7932,6 +7914,190 @@ export default {
     "src/MatchSimPage.jsx"
    ],
    "describe": "Save a simulated match: who drove, battery, auto, HUB order, FUEL, TOWER, voltages and notes; also logs the auto run and the battery run. (A change: asks first.)",
+   "level": "confirm"
+  },
+  "sim_save_match_live": {
+   "name": "sim_save_match_live",
+   "source": "generated",
+   "forms": [
+    {
+     "args": [
+      {
+       "name": "p_started_at",
+       "spoken": "started_at",
+       "type": "timestamp with time zone",
+       "optional": false
+      },
+      {
+       "name": "p_ended_at",
+       "spoken": "ended_at",
+       "type": "timestamp with time zone",
+       "optional": false
+      },
+      {
+       "name": "p_alliance",
+       "spoken": "alliance",
+       "type": "text",
+       "optional": false
+      },
+      {
+       "name": "p_inactive_first",
+       "spoken": "inactive_first",
+       "type": "text",
+       "optional": false
+      },
+      {
+       "name": "p_driver",
+       "spoken": "driver",
+       "type": "uuid",
+       "optional": true
+      },
+      {
+       "name": "p_operator",
+       "spoken": "operator",
+       "type": "uuid",
+       "optional": true
+      },
+      {
+       "name": "p_human_player",
+       "spoken": "human_player",
+       "type": "uuid",
+       "optional": true
+      },
+      {
+       "name": "p_drive_coach",
+       "spoken": "drive_coach",
+       "type": "uuid",
+       "optional": true
+      },
+      {
+       "name": "p_battery",
+       "spoken": "battery",
+       "type": "uuid",
+       "optional": true
+      },
+      {
+       "name": "p_routine",
+       "spoken": "routine",
+       "type": "uuid",
+       "optional": true
+      },
+      {
+       "name": "p_auto_result",
+       "spoken": "auto_result",
+       "type": "text",
+       "optional": true
+      },
+      {
+       "name": "p_auto_fuel",
+       "spoken": "auto_fuel",
+       "type": "integer",
+       "optional": true
+      },
+      {
+       "name": "p_teleop_fuel",
+       "spoken": "teleop_fuel",
+       "type": "integer",
+       "optional": true
+      },
+      {
+       "name": "p_tower",
+       "spoken": "tower",
+       "type": "text",
+       "optional": true
+      },
+      {
+       "name": "p_voltage_before",
+       "spoken": "voltage_before",
+       "type": "numeric",
+       "optional": true
+      },
+      {
+       "name": "p_voltage_after",
+       "spoken": "voltage_after",
+       "type": "numeric",
+       "optional": true
+      },
+      {
+       "name": "p_brownout",
+       "spoken": "brownout",
+       "type": "text",
+       "optional": true
+      },
+      {
+       "name": "p_human_notes",
+       "spoken": "human_notes",
+       "type": "text",
+       "optional": true
+      },
+      {
+       "name": "p_problems",
+       "spoken": "problems",
+       "type": "text",
+       "optional": true
+      },
+      {
+       "name": "p_auto_tower",
+       "spoken": "auto_tower",
+       "type": "text",
+       "optional": true
+      },
+      {
+       "name": "p_fuel_wasted",
+       "spoken": "fuel_wasted",
+       "type": "integer",
+       "optional": true
+      },
+      {
+       "name": "p_hp_scored",
+       "spoken": "hp_scored",
+       "type": "integer",
+       "optional": true
+      },
+      {
+       "name": "p_hp_fed",
+       "spoken": "hp_fed",
+       "type": "integer",
+       "optional": true
+      },
+      {
+       "name": "p_fouls_minor",
+       "spoken": "fouls_minor",
+       "type": "integer",
+       "optional": true
+      },
+      {
+       "name": "p_fouls_major",
+       "spoken": "fouls_major",
+       "type": "integer",
+       "optional": true
+      },
+      {
+       "name": "p_phases",
+       "spoken": "phases",
+       "type": "jsonb",
+       "optional": true
+      },
+      {
+       "name": "p_log_drive",
+       "spoken": "log_drive",
+       "type": "boolean",
+       "optional": true
+      }
+     ],
+     "returns": "jsonb",
+     "retset": false
+    }
+   ],
+   "writes": true,
+   "gates": [
+    "has_capability",
+    "is_staff"
+   ],
+   "called_from": [
+    "src/MatchSimPage.jsx"
+   ],
+   "describe": "Save a simulated match with its live tally (FUEL per phase, human player, fouls, AUTO climb) and log the driver's drive time once. (A change: asks first.)",
    "level": "confirm"
   },
   "staff_access_classifications": {
