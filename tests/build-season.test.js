@@ -3,7 +3,7 @@
 // seasonClock must agree (src/build/season.js says why there are two).
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { seasonClock, robotTally, upcoming } from '../src/build/season.js'
+import { seasonClock, robotTally, upcoming, weekPhase, weekName, roleWeeks, roleProgress } from '../src/build/season.js'
 import { ROLES, PHASES, rolesFor, stepsPhase } from '../src/build/roles.js'
 
 const season = { kickoff_on: '2027-01-09', functional_on: '2027-02-06', integrated_on: '2027-02-20' }
@@ -38,6 +38,30 @@ describe('the season clock', () => {
     ]
     expect(robotTally(parts, 'A')).toEqual({ need: 6, made: 6, installed: 1 })
     expect(robotTally(parts, 'B')).toEqual({ need: 6, made: 0, installed: 0 })
+  })
+})
+
+describe('every role\'s live weeks (0062)', () => {
+  const items = [
+    { area: 'media', week: 2, title: 'b', due_on: '2027-01-22', state: 'open' },
+    { area: 'media', week: 1, title: 'a', due_on: '2027-01-15', state: 'done' },
+    { area: 'media', week: 5, title: 'c', due_on: '2027-02-12', state: 'unposted' },
+    { area: 'design', week: 1, title: 'd', due_on: '2027-01-15', state: 'open' },
+    { area: 'media', week: 7, title: 'e', due_on: '2027-03-16', state: 'open' },
+  ]
+  it('puts each week in its phase', () => {
+    expect([0, 1, 4, 5, 6, 7].map(weekPhase)).toEqual(['before', 'build', 'build', 'integrate', 'integrate', 'compete'])
+    expect([0, 3, 7].map(weekName)).toEqual(['Before kickoff', 'Week 3', 'Event week'])
+  })
+  it('shows one role in one phase, in week order, late only when undone past its date', () => {
+    const w = roleWeeks(items, 'media', 'build', '2027-01-20')
+    expect(w.map((i) => i.title)).toEqual(['a', 'b'])
+    expect(w.map((i) => i.late)).toEqual([false, false])
+    expect(roleWeeks(items, 'media', 'build', '2027-01-25').map((i) => i.late)).toEqual([false, true])
+    expect(roleWeeks(items, 'design', 'build', '2027-01-20')).toHaveLength(1)
+    expect(roleWeeks(items, 'media', 'compete', '2027-01-20').map((i) => i.title)).toEqual(['e'])
+    expect(roleWeeks(undefined, 'media', 'build', '2027-01-20')).toEqual([])
+    expect(roleProgress(w)).toEqual({ done: 1, of: 2 })
   })
 })
 

@@ -5,6 +5,8 @@
  *  - a student sees the season clock, both robots, their own part (the
  *    bumper bracket on robot B) and their lead area first, with no address on
  *    the page; another student sees none of it (0 against 1);
+ *  - every role's live weeks from the task board (0062, ledger 0048) show on
+ *    its card with their state, and a role with none keeps its guide steps;
  *  - the phase tabs swap every role's steps; every link is 44px on a phone.
  * The read rule (addresses stripped, mine by email) is proven by
  * 0057_build_mirror_rls_test.sql, not here.
@@ -30,6 +32,12 @@ export default {
     t.check('their lead area is named', mine.includes('You lead Electrical'), mine)
     t.eq('their role comes first', await t.page.locator('.bs-role').first().getAttribute('data-role'), 'electrical')
     t.check('no address anywhere on the page', !(await t.text('main')).includes('@'))
+    const plan = t.page.locator('.bs-role[data-role="electrical"] [data-testid="build-role-plan"]')
+    t.eq('their role shows its live weeks from the task board', await plan.locator('.bs-task').count(), 2)
+    t.eq('one done, one doing', JSON.stringify(await plan.locator('.bs-task').evaluateAll((els) => els.map((e) => e.dataset.state).sort())), '["doing","done"]')
+    t.check('the task number shows', (await plan.textContent()).includes('#7'))
+    t.eq('a role with no live items keeps its guide steps', await t.count('.bs-role[data-role="strategy"] [data-testid="build-role-plan"]'), 0)
+    t.eq('positive: the captain\'s unposted item shows', await t.count('.bs-role[data-role="captain"] .bs-task[data-state="unposted"]'), 1)
     await t.shot('student')
 
     const before = await t.text('.bs-role[data-role="captain"] .bs-steps')

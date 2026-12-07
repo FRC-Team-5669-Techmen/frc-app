@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { isSchemaMissing } from './schemaMissing'
-import { laToday, seasonClock, robotTally, pct, upcoming, shortDate } from './build/season'
+import { laToday, seasonClock, robotTally, pct, upcoming, shortDate, roleWeeks, roleProgress, weekName, STATE_LABEL } from './build/season'
 import { PHASES, ROLES, BUILD_SITE, rolesFor, stepsPhase } from './build/roles'
 import './Hub.css'
 import './BuildPage.css'
@@ -58,6 +58,7 @@ export default function BuildPage({ today: todayIn = null }) {
   const roles = useMemo(() => rolesFor(myAreas), [myAreas.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
   const leadOf = (key) => (d?.leads ?? []).filter((l) => l.area === key).map((l) => l.name)
   const parts = d?.parts ?? []
+  const planItems = d?.roles ?? []
 
   return (
     <main className="hub-wrap hub-wrap-wide bs" data-page="build">
@@ -149,7 +150,29 @@ export default function BuildPage({ today: todayIn = null }) {
                   <h3>{r.title}</h3>
                   {mine ? <span className="bs-tag">You lead</span> : leads.length > 0 && <span className="bs-lead">{leads.join(', ')}</span>}
                 </header>
-                <ol className="bs-steps">{r.steps[shownPhase].map((s) => <li key={s}>{s}</li>)}</ol>
+                {(() => {
+                  const live = roleWeeks(planItems, r.key, shownPhase, today)
+                  const steps = <ol className="bs-steps">{r.steps[shownPhase].map((s) => <li key={s}>{s}</li>)}</ol>
+                  if (live.length === 0) return steps
+                  const prog = roleProgress(live)
+                  return (
+                    <>
+                      <div className="bs-plan" data-testid="build-role-plan">
+                        <div className="bs-plan-bar" role="img" aria-label={`${prog.done} of ${prog.of} done`}><span style={{ width: `${pct(prog.done, prog.of)}%` }} /></div>
+                        <ul className="bs-tasks">
+                          {live.map((i) => (
+                            <li key={`${i.week}-${i.title}`} className={`bs-task bs-task-${i.state}${i.late ? ' bs-task-late' : ''}`} data-state={i.state}>
+                              <span className="bs-chip">{i.late ? 'Late' : STATE_LABEL[i.state] ?? i.state}</span>
+                              <span className="bs-task-title" title={i.done_when ? `Done when: ${i.done_when}` : undefined}>{i.title}</span>
+                              <span className="bs-task-meta">{weekName(i.week)}{i.due_on ? `, due ${shortDate(i.due_on)}` : ''}{i.task_number ? ` · #${i.task_number}` : ''}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <details className="bs-guide"><summary>How top teams run this phase</summary>{steps}</details>
+                    </>
+                  )
+                })()}
                 <div className="bs-links">{r.links.map((l) => <Ext key={l.to} to={l.to} className="bs-link">{l.label}</Ext>)}</div>
               </article>
             )
