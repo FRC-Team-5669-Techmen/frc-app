@@ -88,6 +88,7 @@ const FEATURES = Object.freeze([
   'role-board',
   'meet-team',
   'robot-match',
+  'match-sim',
   'team-pulse',
   'verify-hours',
   'pick-board',
