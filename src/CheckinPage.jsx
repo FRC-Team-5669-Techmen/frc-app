@@ -215,6 +215,11 @@ export default function CheckinPage({ session }) {
         if (r) setMeeting({ title: m.title, status: r.status, at: r.scanned_at })
       }
     } catch (err) {
+      // 22023 here is the server saying the session is ALREADY open: a second
+      // tab from a double tag tap, or a retry after Wi-Fi dropped the first
+      // answer. The member is checked in, so show the truth instead of a FAULT
+      // (season-day drill, ledger 0044). The re-read writes nothing.
+      if (err?.code === '22023') { setActing(false); await arrive({ revisit: true }); return }
       console.error(err)
       setFault(err?.code || err?.message || null)
       setStatus('error')

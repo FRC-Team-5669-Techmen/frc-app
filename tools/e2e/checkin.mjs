@@ -88,7 +88,8 @@ const STORE_KEY = '__fx_db';
 
 // Console errors this run expects and names, never a blanket pattern. Empty:
 // the check-in paths log nothing on the happy path or on a geofence refusal.
-const EXPECTED_CONSOLE = [];
+// S1's control injects one dropped connection on purpose; the page logs it.
+const EXPECTED_CONSOLE = [/S1 control: Failed to fetch/];
 
 const results = [];
 const log = (...m) => { if (VERBOSE) console.log(...m); };
@@ -913,6 +914,37 @@ async function runViewport(browser, origin, vp) {
     assert(added.length === 1 && added[0].type === 'out', `the fresh volunteer tap wrote ${JSON.stringify(added.map((e) => e.type))}`);
     await context.setGeolocation(SHOP);
     return 'back-swipe: "Volunteering since", 0 writes; a fresh tap in a new tab: 1 OUT with no confirm';
+  });
+
+  // S1. Season-day drill (ledger 0044): a double tag tap or a Wi-Fi retry
+  //     reaches the server after the session is already open, and the server
+  //     answers 22023. The member is checked in, so the page re-reads and shows
+  //     the open session (0 writes from this tab), never SYSTEM FAULT. Control:
+  //     the same press answered by a dropped connection still shows the fault.
+  await step('S1-already-open-retry', 'a check-in the server says is already open shows the session, not FAULT (0 writes); a dropped connection still reads FAULT', async () => {
+    await ensureOut(STUDENT);
+    await tick();
+    await newTab(SHOP_TAG);
+    await waitText('Tap to confirm your check-in');
+    await page.evaluate((uid) => {
+      window.__fx.insert('attendance_events', { user_id: uid, type: 'in', event_time: new Date(Date.now() - 2_000).toISOString(), location: 'shop-main', method: 'nfc', category: 'build', geo_ok: true });
+      window.__fx.failNext('attendance_record', { error: { code: '22023', message: 'Your session is already open. Keep breaks inside it.' } });
+    }, STUDENT);
+    const before = await count(STUDENT);
+    await press(confirmButton());
+    await waitText('ALREADY IN');
+    await settle();
+    const faults = await page.getByText('System fault').count();
+    assert(faults === 0, `the already-open answer showed ${faults} System fault`);
+    assert((await count(STUDENT)) === before, `the retry wrote ${(await count(STUDENT)) - before}`);
+    await ensureOut(STUDENT);
+    await tick();
+    await newTab(SHOP_TAG);
+    await waitText('Tap to confirm your check-in');
+    await page.evaluate(() => window.__fx.failNext('attendance_record', { error: { code: '', message: 'TypeError: S1 control: Failed to fetch' } }));
+    await press(confirmButton());
+    await waitText('System fault');
+    return 'already open: "ALREADY IN" receipt, 0 System fault, 0 writes; dropped connection: System fault (control)';
   });
 
   // g. Signed out: bounced to /login with the pending check-in saved. Control:
