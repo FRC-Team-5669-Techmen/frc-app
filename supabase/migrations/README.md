@@ -235,3 +235,7 @@ Needs 0028, 0038 and 0041 (it raises otherwise). `robot_match_sync` (one row: on
 ### 0057: build season mirror
 
 One closed row, `idea_build_mirror`, written by `idea_build_sync(p_secret, p_snapshot)` from ideabosco.com's Robot build on the certification mirror's own secret (`idea_cert_sync_key`, 0001), and read by `build_season_read()`, which strips every address and returns the caller's own work and lead areas by email. Needs 0001. Its test is rollback-only and swaps in a throwaway secret. Applied by migrate.yml on push. History: `docs/history/build-season-hub-0043.md`.
+
+### 0059: security watch catch-up
+
+One call to `security_watch_wrap_all()` so the role-gated functions 0055 to 0058 add are watched on a fresh database as well as live (where 0057 and 0058 ran before 0054). Wrappers only; no table, grant or policy. Needs 0054. Its test unwraps and rewraps inside its transaction as a positive control. History: `docs/history/probe-watch-0040.md`.

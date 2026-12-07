@@ -3,4 +3,4 @@
 - Model: Opus 5.5. Mode: parallel worktrees, landed on main one at a time by the thread after the full solo gate.
 - Owns: page CSS for routes that leave dead space at 1440, tools/browser-verify or tools/e2e width spec, docs/history/desktop-everywhere-0038.md
 - Migration permitted: no.
-- Status: done on claude/lane-0038-wide (not pushed; the thread lands it). History: docs/history/desktop-everywhere-0038.md
+- Status: landed on main 2026-12-07 with ledgers 0037 to 0042; see its docs/history entry

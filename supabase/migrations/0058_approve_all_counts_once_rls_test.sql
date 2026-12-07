@@ -44,7 +44,7 @@ begin
   perform pg_temp.rec(4,'a second press counts nothing (already decided)', v='0', v);
   select count(*) into n from public.signout_requests where member_id in (x.s1,x.s2) and status='approved' and decided_by=x.m;
   perform pg_temp.rec(5,'both requests are approved by the mentor', n=2, n::text);
-  select count(*) into n from pg_proc where proname='approve_all_signouts' and pg_get_functiondef(oid) like '%decided_at=now()%';
+  select count(*) into n from pg_proc where proname in ('approve_all_signouts','approve_all_signouts__unwatched') and pg_get_functiondef(oid) like '%decided_at=now()%';
   perform pg_temp.rec(6,'the deployed body counts only rows this call decided', n=1, n::text);
   select count(*) into n from information_schema.routine_privileges where routine_name='approve_all_signouts' and grantee='anon';
   perform pg_temp.rec(7,'anon cannot execute it', n=0, n::text);
