@@ -94,6 +94,7 @@ const FEATURES = Object.freeze([
   'my-schedule',
   'event-link',
   'desktop-layout',
+  'wide-screen',
   'navigation',
   'tour',
 
