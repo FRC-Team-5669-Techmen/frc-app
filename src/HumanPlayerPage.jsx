@@ -14,6 +14,7 @@ import {
 import './BatteriesPage.css'
 import './MatchSim.css'
 import './HumanPlayer.css'
+import { teamRoster } from './teamRoster.js'
 
 // The human player leaderboard (migration 0033, ledger 0025). Three drills,
 // every attempt logged. Every write is a database function through writeVia
@@ -66,11 +67,9 @@ export default function HumanPlayerPage({ session, hasRole = () => false }) {
     if (isStaff) {
       const [p, r] = await Promise.all([
         supabase.from('profiles').select('id, full_name, nickname, approved, status'),
-        supabase.from('member_roles').select('member_id, role').in('role', ['student', 'mentor', 'lead', 'admin']),
+        supabase.from('member_roles').select('member_id, role'),
       ])
-      const can = new Set((r.data ?? []).map((x) => x.member_id))
-      roster = (p.data ?? []).filter((x) => x.approved && (x.status ?? 'active') === 'active' && can.has(x.id))
-        .map((x) => ({ id: x.id, name: displayName(x) })).sort((a, b) => a.name.localeCompare(b.name))
+      roster = teamRoster(p.data, r.error ? null : r.data).map((x) => ({ id: x.id, name: x.name }))
       for (const m of roster) ids.delete(m.id)
     }
     const p = ids.size ? await supabase.from('profiles').select('id, full_name, nickname').in('id', [...ids]) : { data: [] }

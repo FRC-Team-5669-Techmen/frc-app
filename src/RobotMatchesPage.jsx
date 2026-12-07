@@ -9,6 +9,7 @@ import RobotMatchImport from './RobotMatchImport'
 import RobotMatchAutoImport from './RobotMatchAutoImport'
 import './BatteriesPage.css'
 import './RobotMatches.css'
+import { teamRoster } from './teamRoster.js'
 
 // The robot match log (migration 0038, ledger 0028): every match the robot
 // plays, practice or real, one record each, joining what the robot measured
@@ -24,16 +25,16 @@ const MAX_COMPARE = 6
 
 /** Everything the log, the detail and the import read, in one place. */
 export async function loadMatchLog() {
-  const [m, p, b, r, e] = await Promise.all([
+  const [m, p, b, r, e, mr] = await Promise.all([
     supabase.from('robot_matches').select(LIST_COLUMNS).order('started_at', { ascending: false }).limit(2000),
     supabase.from('profiles').select('id, full_name, nickname, approved, status'),
     supabase.from('batteries').select('id, label, status'),
     supabase.from('auto_routines').select('id, name, active'),
     supabase.from('events').select('id, title, kind, starts_at, ends_at').eq('kind', 'competition').order('starts_at', { ascending: false }).limit(60),
+    supabase.from('member_roles').select('member_id, role'),
   ])
   if (m.error) return { missing: isSchemaMissing(m.error), error: isSchemaMissing(m.error) ? null : m.error }
-  const members = (p.data ?? []).filter((x) => x.approved !== false && (x.status ?? 'active') === 'active').map((x) => ({ ...x, name: displayName(x) }))
-    .sort((a, c) => a.name.localeCompare(c.name))
+  const members = teamRoster(p.data, mr.error ? null : mr.data)
   return { matches: m.data ?? [], members, allNames: new Map((p.data ?? []).map((x) => [x.id, displayName(x)])), batteries: b.data ?? [], routines: r.data ?? [], events: e.data ?? [] }
 }
 

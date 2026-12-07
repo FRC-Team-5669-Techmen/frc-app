@@ -3,13 +3,13 @@ import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { isSchemaMissing, isMissingFunction } from './schemaMissing'
-import { displayName } from './names'
 import { PHASES, MATCH_SECONDS, matchState, cueTimes, fmtClock, TOWER_POINTS, AUTO_TOWER_POINTS, SCORE_RULES, hubCounts, hubCountdown, summarize, tallyColumns, rowPoints, simTrend, START_FROM } from './matchSim'
 import { RESULTS } from './autos'
 import { useCues } from './matchCues'
 import { readNumber } from './batteries'
 import './BatteriesPage.css'
 import './MatchSim.css'
+import { teamRoster } from './teamRoster.js'
 
 // The match simulator (ledger 0017 part D3, finished by ledger 0039). Mr.
 // Pina: "Simulated matches should include a human player. Full simulation, as
@@ -46,14 +46,15 @@ export default function MatchSimPage({ session, hasRole = () => false }) {
   const [msg, setMsg] = useState('')
 
   const load = useCallback(async () => {
-    const [m, b, a, s] = await Promise.all([
+    const [m, r, b, a, s] = await Promise.all([
       supabase.from('profiles').select('id, full_name, nickname, approved, status').eq('approved', true).eq('status', 'active'),
+      supabase.from('member_roles').select('member_id, role'),
       supabase.from('batteries').select('id, label, status, charge_state'),
       supabase.from('auto_routines').select('id, name, active'),
       supabase.from('sim_matches').select('*').order('started_at', { ascending: false }).limit(60),
     ])
     if (s.error && isSchemaMissing(s.error)) { setData({ loading: false, missing: true }); return }
-    setData({ loading: false, members: (m.data ?? []).map((p) => ({ id: p.id, name: displayName(p) })).sort((x, y) => x.name.localeCompare(y.name)),
+    setData({ loading: false, members: teamRoster(m.data, r.error ? null : r.data).map((p) => ({ id: p.id, name: p.name })),
       batteries: (b.error ? [] : b.data ?? []).filter((x) => x.status !== 'retired'), routines: (a.error ? [] : a.data ?? []).filter((x) => x.active !== false), history: s.data ?? [] })
   }, [])
   useEffect(() => { if (!parentOnly) load() }, [load, parentOnly])

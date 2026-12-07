@@ -7,6 +7,7 @@ import { boardView, roleLabel, countLine, STATUS_LABELS, DAY_FMT, TIME_FMT, ROLE
 import { roleRuleIssues, RULE_TITLES } from './roleRules'
 import './RoleBoard.css'
 import RotationSuggestions from './RotationSuggestions'
+import { teamRoster } from './teamRoster.js'
 
 // The role board (0028, reworked by 0031, ledger 0023). A member taps a box
 // to open it and taps "I can do this" to ask; as many boxes as they want.
@@ -165,11 +166,10 @@ function CellSheet({ slot, cell, staff, uid, busy, onClose, onAsk, onTakeBack, o
   const [pick, setPick] = useState('')
   useEffect(() => {
     if (!staff || members) return
-    supabase.from('profiles').select('id, full_name, nickname, approved, status').eq('approved', true).then((r) => {
-      setMembers((r.data ?? []).filter((p) => (p.status ?? 'active') === 'active')
-        .map((p) => ({ id: p.id, name: (p.nickname || '').trim() || (p.full_name || '').trim() || 'Member' }))
-        .sort((a, b) => a.name.localeCompare(b.name)))
-    })
+    Promise.all([
+      supabase.from('profiles').select('id, full_name, nickname, approved, status').eq('approved', true),
+      supabase.from('member_roles').select('member_id, role'),
+    ]).then(([r, mr]) => setMembers(teamRoster(r.data, mr.error ? null : mr.data).map((p) => ({ id: p.id, name: p.name }))))
   }, [staff, members])
   const inBox = new Set(cell.requests.map((r) => r.member_id))
   const choices = (members ?? []).filter((m) => !inBox.has(m.id))
