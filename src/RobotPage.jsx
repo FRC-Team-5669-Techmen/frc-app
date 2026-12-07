@@ -64,6 +64,7 @@ export default function RobotPage({ session, hasRole = () => false }) {
         <p className="hub-sub">Batteries, autos, drivers, human players, the match simulator, the match log, jobs, sub-teams and certifications.</p>
       </header>
       <div className="hub-grid hub-grid-robot">
+        <HubTile to="/build" icon={<IconRobot />} title="Build season" tour="robot-build" line="Both robots, the season plan, your parts and every role's job" />
         <HubTile to="/batteries" icon={<IconBattery />} title="Batteries" tone={b?.check ? 'alert' : null} tour="robot-batteries"
           big={b ? b.ready : null} bigLabel="match-ready"
           line={b ? (b.total ? `${b.check} to check · ${b.total} in service` : 'No batteries added yet') : 'Not set up yet'} />

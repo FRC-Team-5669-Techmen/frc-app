@@ -42,6 +42,7 @@ export const ROUTES = Object.freeze([
   { path: '/handbook', url: '/handbook', group: 'member', label: 'Member handbook' },
   { path: '/trips', url: '/trips', group: 'member', label: 'Trips' },
   { path: '/batteries', url: '/batteries', group: 'member', label: 'Batteries' },
+  { path: '/build', url: '/build', group: 'member', label: 'Build season' },
   { path: '/robot', url: '/robot', group: 'member', label: 'Robot hub' },
   { path: '/manage', url: '/manage', group: 'staff', label: 'Team admin' },
   { path: '/roles/:eventId', url: '/roles/16000000-0000-4000-8000-000000000001', group: 'member', label: 'Role board (Fixture Regional)' },

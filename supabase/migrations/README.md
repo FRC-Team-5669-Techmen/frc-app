@@ -227,3 +227,7 @@ Named parent actual service intervals/exports, competition venues with server-ex
 ### 0052: internal helpers closed
 
 Fifteen definer helpers that ask nothing about their caller lose EXECUTE for every browser role (they read member and parent emails by id and could open a probation or propose a removal on anyone), and `event_role_blocker` answers only staff or the member themselves. Changes no table and no page. Its test carries a census: a definer function a browser role can run that never asks who is calling fails the harness until it is closed or named with its reason. History: `docs/history/internal-helpers-closed-0036.md`.
+
+### 0057: build season mirror
+
+One closed row, `idea_build_mirror`, written by `idea_build_sync(p_secret, p_snapshot)` from ideabosco.com's Robot build on the certification mirror's own secret (`idea_cert_sync_key`, 0001), and read by `build_season_read()`, which strips every address and returns the caller's own work and lead areas by email. Needs 0001. Its test is rollback-only and swaps in a throwaway secret. Applied by migrate.yml on push. History: `docs/history/build-season-hub-0043.md`.

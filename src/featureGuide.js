@@ -73,6 +73,8 @@ export const GUIDE = Object.freeze([
     what: 'Teams ranked automatically for our picks, Must pick and Avoid marks, and live alliance selection that re-ranks after every pick.' },
   { path: '/robot', area: 'team', title: 'Robot', for: ['member'], anchor: '[data-tour="nav-robot"]', where: 'Robot tab',
     what: 'Batteries, autos, drivers, human players, the match simulator, jobs, sub-team status and certifications, each with its live state.' },
+  { path: '/build', area: 'team', title: 'Build season', for: ['member'], where: 'Robot, then Build season',
+    what: 'Both robots and the season plan from ideabosco.com, the parts you are making, and what every role does in each phase.' },
   { path: '/batteries', area: 'team', title: 'Batteries', for: ['member'], where: 'Robot, then Batteries',
     what: 'Every battery worst first: charge state in one tap, resting voltage, brownouts and match-ready. Log a run in seconds.' },
   { path: '/roles/:eventId', area: 'team', title: 'Role board', for: ['member'], where: 'Event rosters, an event, then Role board; or Home when slots are unfilled',

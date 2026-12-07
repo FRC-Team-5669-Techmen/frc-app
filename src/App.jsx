@@ -77,6 +77,7 @@ const TripsPage          = lazy(() => import('./TripsPage'))
 const TripsAdmin         = lazy(() => import('./TripsAdmin'))
 const ConnectorPage      = lazy(() => import('./ConnectorPage'))
 const BatteriesPage      = lazy(() => import('./BatteriesPage'))
+const BuildPage          = lazy(() => import('./BuildPage'))
 const RobotPage          = lazy(() => import('./RobotPage'))
 const ManagePage         = lazy(() => import('./ManagePage'))
 const RoleBoardPage      = lazy(() => import('./RoleBoardPage'))
@@ -478,6 +479,7 @@ export default function App() {
           <Route path="/trips/:id/manage" element={<TripsAdmin hasRole={hasRole} />} />
           {/* The battery log (0026, ledger 0017): students and staff; the page gates parents. */}
           <Route path="/batteries"       element={<BatteriesPage session={session} hasRole={hasRole} />} />
+          <Route path="/build"           element={<BuildPage />} />
           {/* The navigation hubs (ledger 0017, decision 49): the Robot top-bar
               item, and Team admin for staff. Every page they reach keeps its
               own address. */}

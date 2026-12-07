@@ -76,6 +76,7 @@ One file per subsystem under [`docs/subsystems/`](docs/subsystems/), moved there
 - **Driver leaderboard**: `/drivers`, drive time, MoSim, coach ratings, one Driver Score per season in `src/driverScore.js` (0029). [`docs/subsystems/drivers.md`](docs/subsystems/drivers.md)
 - **Human player leaderboard**: `/human-player`, accuracy, rate and match-run drills counted live, one Human Player Score per season in `src/humanPlayerScore.js` (0033). [`docs/subsystems/human-player.md`](docs/subsystems/human-player.md)
 - **Robot match log**: `/robot/matches`, one record per match from the robot's file or the Match Sim page, import from GitHub, trends and compare (0038). [`docs/subsystems/robot-matches.md`](docs/subsystems/robot-matches.md)
+- **Build season**: `/build`, the robot build mirrored from ideabosco.com, your parts and lead areas, every role's season by phase (0057). [`docs/subsystems/build-season.md`](docs/subsystems/build-season.md)
 - **Connector**: Claude acting as the admin through `/mcp` (0018); every write via `src/writeVia.js` (0019). [`docs/subsystems/connector.md`](docs/subsystems/connector.md)
 
 ### Roadmap (planned modules)

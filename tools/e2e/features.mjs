@@ -99,6 +99,7 @@ const FEATURES = Object.freeze([
 
   'frc-feedback',
   'frc-operations',
+  'build',
 ]);
 
 

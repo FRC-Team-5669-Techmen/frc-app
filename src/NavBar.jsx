@@ -9,7 +9,7 @@ import CommandPalette from './CommandPalette'
 import './NavBar.css'
 
 import { IconHome, IconSchedule, IconHours, IconScout, IconRobot } from './navIcons'
-const ROBOT_PATHS = ['/robot', '/batteries', '/autos', '/drivers', '/human-player', '/match-sim', '/jobs', '/status-reports', '/certifications']
+const ROBOT_PATHS = ['/robot', '/build', '/batteries', '/autos', '/drivers', '/human-player', '/match-sim', '/jobs', '/status-reports', '/certifications']
 
 // Mono unit/context tag shown at the right of the header, derived from route.
 const CONTEXT_TAGS = [
@@ -35,6 +35,7 @@ const CONTEXT_TAGS = [
   ['/squad',       'SQUAD'],
   ['/display',     'DISPLAY'],
   ['/batteries',   'BATTERIES'],
+  ['/build',       'BUILD'],
   ['/roster',      'ROSTER'],
   ['/access-requests', 'ACCESS'],
   ['/applications', 'APPS'],
