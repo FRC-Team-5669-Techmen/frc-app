@@ -143,7 +143,8 @@ const QUEUE_MS = 20e3
  * server; any other answer is null and scouting keeps reading scores. Polls
  * once on open, then every 20 seconds while the competition is on and the
  * page is visible.
- * Returns { onField, nowQueuing, asOf } (qualification match numbers).
+ * Returns { onField, nowQueuing, asOf } (qualification match numbers), plus
+ * matches, announcements and partsRequests for the pit display (ledger 0045).
  */
 export function useFieldQueue(key, comp) {
   const [queue, setQueue] = useState(null)
@@ -160,7 +161,9 @@ export function useFieldQueue(key, comp) {
           // Not set up here, or this event does not queue with Nexus: stop asking.
           if (r.status === 503 || r.status === 404 || !body) { off = true; setQueue(null); return }
           if (!r.ok) return
-          setQueue({ onField: Number.isInteger(body.on_field) ? body.on_field : null, nowQueuing: Number.isInteger(body.now_queuing) ? body.now_queuing : null, asOf: body.as_of ?? null })
+          setQueue({ onField: Number.isInteger(body.on_field) ? body.on_field : null, nowQueuing: Number.isInteger(body.now_queuing) ? body.now_queuing : null, asOf: body.as_of ?? null,
+            // The pit display (ledger 0045) also reads match times, announcements and parts requests.
+            matches: Array.isArray(body.matches) ? body.matches : [], announcements: Array.isArray(body.announcements) ? body.announcements : [], partsRequests: Array.isArray(body.parts_requests) ? body.parts_requests : [] })
         })
         .catch(() => {})
     }

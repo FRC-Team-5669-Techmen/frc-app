@@ -397,6 +397,7 @@ function EventScouting({ uid, eventId, staff, admin = false, offlineMemberId }) 
     <Link className="sc-back" to="/scouting">← Events</Link>
     <header className="sc-head"><div><span className="sc-eyebrow">Techmen scouting</span><h1>{data.event?.title || 'Event scouting'}</h1><p>{data.event?.location || 'Observe. Compare. Decide.'}</p></div><button className="sc-primary" disabled={!store || !data.event} onClick={() => openForm('observation')}>New observation</button></header>
     <Link className="sc-link" to={`/meet/${eventId}`} data-meet-link>Meet a team at this event →</Link>
+    <Link className="sc-link" to={`/pit/${eventId}`} data-pit-link>Pit display for the TV →</Link>
     <div className="sc-status-row"><span className="sc-status"><i className={online ? '' : 'sc-offline-dot'} />{online && !data.offline ? 'Connected' : 'Offline copy'}{data.cachedAt ? ` · updated ${when(data.cachedAt)}` : ''}</span><span className="sc-status">{pending.length ? `${pending.length} waiting to sync` : 'All saved work synced'}</span><button disabled={busy || !online || !store} onClick={sync}>Sync now</button><button disabled={busy || !online || !store} onClick={() => refresh().catch(e => setError(errorText(e)))}>Refresh</button></div>
     <EventLinkStrip linked={linked} schedule={schedule} records={records} eventId={eventId} queue={fieldQueue} />
     {error && <p role="alert" className="sc-error">{error}</p>}

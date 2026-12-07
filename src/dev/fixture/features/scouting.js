@@ -164,7 +164,15 @@ export default {
       let n = null
       try { n = Number(globalThis.localStorage?.getItem('fx:nexus') ?? '') || null } catch { /* no storage */ }
       if (!n) return fail('Nexus is not configured.', '503')
-      return ok({ event_key: body?.event, on_field: n, now_queuing: n + 2, as_of: new Date().toISOString(), source: 'nexus' })
+      // The pit display (ledger 0045) also reads match times, announcements and
+      // parts requests: every match 7 minutes apart, the field 6 minutes behind.
+      const t0 = Date.now(), MIN = 60e3
+      const status = q => (q === n ? 'On field' : q === n + 1 ? 'On deck' : q === n + 2 ? 'Now queuing' : q === n + 3 ? 'Queuing soon' : q < n ? 'Completed' : null)
+      const matches = Array.from({ length: 60 }, (_, i) => i + 1).map(q => ({ label: `Qualification ${q}`, status: status(q), red: [], blue: [],
+        times: { scheduledStartTime: t0 + (q - n) * 7 * MIN, estimatedStartTime: t0 + (q - n) * 7 * MIN + 6 * MIN, ...(q > n + 2 ? { estimatedQueueTime: t0 + (q - n - 2) * 7 * MIN } : {}) } }))
+      return ok({ event_key: body?.event, on_field: n, now_queuing: n + 2, as_of: new Date().toISOString(), source: 'nexus', matches,
+        announcements: [{ id: 'fx-a1', text: 'Fixture announcement: robot inspection closes at 5 PM.', at: t0 }],
+        parts_requests: [{ id: 'fx-p1', text: 'Fixture part: one 10-32 shoulder bolt', team: '1538', at: t0 }] })
     },
     'scouting-import': ({ body, persona, now }) => {
       if (!persona || persona.isParent) return fail('Not permitted.', '42501')

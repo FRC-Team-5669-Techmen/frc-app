@@ -29,6 +29,7 @@ const WORDS = Object.freeze({
   '/my-schedule': 'competition station shift ride today next',
   '/drivers': 'drive practice mosim leaderboard',
   '/scouting': 'scout lead assignments offline prepare',
+  '/pit': 'tv monitor screen queue next match countdown alliance partners opponents battery rankings kiosk',
   '/robot/calc': 'calculator calc gear ratio motor kraken neo falcon belt chain pulley center distance flywheel shooter elevator climber arm drivetrain swerve can bolt tap wire breaker',
   '/driver-docs': 'license insurance transport paperwork',
 })

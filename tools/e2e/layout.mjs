@@ -7,7 +7,7 @@ export const CONTENT = [
   '.home-body', '.ph-body', '.sch-body', '.mh-body', '.lh-body', '.board-body',
   '.jobs-body', '.mp-body', '.profile-body', '.sv-wrap', '.pb-wrap', '.ic-body',
   '.hb-body', '.eh-page', '.ehm-page', '.ba-wrap', '.hub-wrap', '.rb-wrap',
-  '.ms-wrap', '.mt-wrap', '.dr-wrap', '.hp-wrap', '.ms-screen', '.rm-wrap',
+  '.ms-wrap', '.pd-wrap', '.mt-wrap', '.dr-wrap', '.hp-wrap', '.ms-screen', '.rm-wrap',
   '.rmd-wrap', '.st-wrap', '.sc-wrap', '.pk-wrap', '.vh-body', '.rp-body',
   '.activity-body', '.rd-body', '.sop-wrap', '.squad-body', '.ar-body',
   '.ap-wrap', '.sa-wrap', '.roster-body', '.fbp-wrap', '.an-wrap', '.cnx-card',
@@ -131,8 +131,9 @@ export async function measureLayout(page) {
 }
 
 export function layoutChecks(m) {
-  // Scouting, the pick board, Build season and the design calculators fill a lab monitor on purpose (ledger 0041).
-  const maximum = ['sc-wrap', 'pk-wrap', 'hub-wrap hub-wrap-wide bs', 'cx-wrap'].includes(m.content) ? m.viewport : 1280
+  // Scouting, the pick board, Build season and the design calculators fill a lab monitor on purpose (ledger 0041);
+  // the pit display fills the pit TV (ledger 0045).
+  const maximum = ['sc-wrap', 'pk-wrap', 'pd-wrap', 'pd-wrap pd-is-tv', 'hub-wrap hub-wrap-wide bs', 'cx-wrap'].includes(m.content) ? m.viewport : 1280
   return {
     rendered: m.chars > 30 && m.width > 250 && !m.errorBoundary,
     overflow: m.overflow === 0 && m.escapes.length === 0,

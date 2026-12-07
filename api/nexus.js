@@ -12,6 +12,11 @@
  *   GET /api/nexus?event=2026cabl
  *       -> { event_key, on_field, now_queuing, as_of, source: 'nexus' }
  *          on_field / now_queuing: qualification match numbers, or null.
+ *          Also (ledger 0045, the pit display): matches [{ label, status, red,
+ *          blue, times }] with Nexus's estimated and scheduled times (ms),
+ *          announcements [{ id, text, at }] and parts_requests [{ id, text,
+ *          team, at }], so a pit screen shows a queue countdown and how far
+ *          behind the field runs. Unknown or missing fields are left out.
  *   503 { error, status: 'not_configured' } while NEXUS_API_KEY is not set.
  *
  * Read-only, public event data. The key stays on the server (Vercel env
@@ -38,6 +43,29 @@ export function fieldQueue(status) {
   }
 }
 
+const num = v => (Number.isFinite(v) ? v : null)
+const str = (v, max = 400) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
+const TIME_FIELDS = ['scheduledStartTime', 'estimatedQueueTime', 'estimatedOnDeckTime', 'estimatedOnFieldTime', 'estimatedStartTime', 'actualQueueTime']
+
+/**
+ * The rest of Nexus's event status a pit display reads (ledger 0045): every
+ * match with its status, teams and times, the event's announcements and its
+ * parts requests. Bounded and plain: strings are trimmed and capped, times are
+ * numbers or absent, and nothing Nexus sends is passed through unread.
+ */
+export function statusDetail(status) {
+  const matches = (Array.isArray(status?.matches) ? status.matches : []).slice(0, 400).map(m => {
+    const times = {}
+    for (const k of TIME_FIELDS) { const v = num(m?.times?.[k]); if (v !== null) times[k] = v }
+    return { label: str(m?.label, 40), status: str(m?.status, 40), red: (Array.isArray(m?.redTeams) ? m.redTeams : []).map(String).slice(0, 4), blue: (Array.isArray(m?.blueTeams) ? m.blueTeams : []).map(String).slice(0, 4), times }
+  }).filter(m => m.label)
+  const announcements = (Array.isArray(status?.announcements) ? status.announcements : []).slice(0, 20)
+    .map(a => ({ id: String(a?.id ?? ''), text: str(a?.announcement ?? a?.text ?? a?.message), at: num(a?.postedTime) })).filter(a => a.text)
+  const parts_requests = (Array.isArray(status?.partsRequests) ? status.partsRequests : []).slice(0, 20)
+    .map(p => ({ id: String(p?.id ?? ''), text: str(p?.parts ?? p?.text), team: str(String(p?.requestedByTeam ?? p?.team ?? ''), 8), at: num(p?.postedTime) })).filter(p => p.text)
+  return { matches, announcements, parts_requests }
+}
+
 export default async function handler(req, res, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const q = req.query ?? {}
   res.setHeader('Content-Type', 'application/json')
@@ -55,7 +83,8 @@ export default async function handler(req, res, { env = process.env, fetchImpl =
     const r = await fetchImpl(`${BASE}${q.event}`, { headers: { 'Nexus-Api-Key': env.NEXUS_API_KEY } })
     if (r.status === 404) { res.setHeader('Cache-Control', 'public, s-maxage=300'); res.status(404).send(JSON.stringify({ error: `Nexus has no event ${q.event}.` })); return }
     if (!r.ok) throw new Error(`Nexus answered ${r.status}.`)
-    const out = { event_key: q.event, ...fieldQueue(await r.json()), source: 'nexus' }
+    const body = await r.json()
+    const out = { event_key: q.event, ...fieldQueue(body), ...statusDetail(body), source: 'nexus' }
     // Matches move every few minutes: one read per 15 seconds for every device.
     res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=60')
     res.status(200).send(JSON.stringify(out))

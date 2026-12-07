@@ -71,6 +71,8 @@ export const GUIDE = Object.freeze([
     what: 'Your shift, observations, pit notes and the team list for one event.' },
   { path: '/scouting/:eventId/board', area: 'team', title: 'Pick board', for: ['member'], where: 'Scouting, then an event, then Pick board',
     what: 'Teams ranked automatically for our picks, Must pick and Avoid marks, and live alliance selection that re-ranks after every pick.' },
+  { path: '/pit', area: 'team', title: 'Pit display', for: ['member'], where: 'Scouting, then an event, then Pit display',
+    what: 'The TV in our pit: next match and its countdown, partners and opponents with a win chance, the battery to use, our rank and the top 8. TV mode keeps the screen awake.' },
   { path: '/robot', area: 'team', title: 'Robot', for: ['member'], anchor: '[data-tour="nav-robot"]', where: 'Robot tab',
     what: 'Batteries, autos, drivers, human players, the match simulator, jobs, sub-team status and certifications, each with its live state.' },
   { path: '/build', area: 'team', title: 'Build season', for: ['member'], where: 'Robot, then Build season',
@@ -179,6 +181,7 @@ export const NOT_IN_GUIDE = Object.freeze({
   '/coverage': 'retired (decision 27); forwards to /certifications',
   '/_ds': 'a developer page, not in a production build',
   '/_fixture': 'a developer page, not in a production build',
+  '/pit/:eventId': 'the pit display for one competition; /pit opens the current one by itself',
 })
 
 /** The guide entries a person sees, by role. */
