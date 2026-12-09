@@ -259,7 +259,7 @@ export default function RosterPage() {
   const visibleMembers = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = (members ?? []).filter(m => {
-      if (m.status === 'folded') return false
+      if (m.status === 'folded' || m.status === 'removed') return false // removed: off the team (0063)
       if (!q) return true
       return [m.full_name, m.nickname, m.email].some(v => (v ?? '').toLowerCase().includes(q))
     })
