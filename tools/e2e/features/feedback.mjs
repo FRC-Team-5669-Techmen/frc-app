@@ -293,7 +293,12 @@ export default {
     const upd = (await t.calls()).filter((c) => c.kind === 'update' && c.table === 'feedback');
     t.check('Seen writes the OLD spelling with a plain update', stored.status === 'reviewed' && stored.reviewed_by === P.admin.id && upd.length === 1 && !upd[0].error,
       `status ${stored.status}, reviewed_by ${stored.reviewed_by === P.admin.id ? 'admin' : stored.reviewed_by}, ${upd.length} update(s) error ${upd[0]?.error ?? null}`);
-    t.eq('no RPC is called without 0002', (await t.calls()).filter((c) => c.kind === 'rpc' && /^feedback_/.test(c.name)).length, 0);
+    // feedback_set_legacy_status (0019) is the old update as a function; it
+    // needs 0002, so here it is always missing and the page falls back to the
+    // plain update above. No 0002 function is called.
+    const rpcs = (await t.calls()).filter((c) => c.kind === 'rpc' && /^feedback_/.test(c.name))
+    t.eq('no 0002 RPC is called without 0002', rpcs.filter((c) => c.name !== 'feedback_set_legacy_status').length, 0);
+    t.check('the legacy move tried its 0019 function once, found it missing, and fell back', rpcs.filter((c) => c.name === 'feedback_set_legacy_status').length === 1 && rpcs[0].error === 'PGRST202', JSON.stringify(rpcs.map((c) => [c.name, c.error])));
     await t.page.keyboard.press('Escape');
     await t.page.waitForSelector('.fbp-modal', { state: 'detached' });
     t.check('the tabs moved one report from New to Seen', (await t.texts('.fbp-tab')).slice(0, 2).join() === `New (${N - 1}),Seen (${tabTexts(rows)[1].match(/\d+/)[0] * 1 + 1})`, (await t.texts('.fbp-tab')).slice(0, 2).join());
@@ -315,16 +320,18 @@ export default {
     // ── the nav badge and link ──
     for (const mig of ['all', 'none']) {
       t.as(`nav · mig ${mig}`);
-      await t.open('/dashboard', { persona: 'admin', mig, reset: true, ready: '.nav-avatar-btn' });
+      await t.open('/manage', { persona: 'admin', mig, reset: true, ready: '.hub-tile' });
+      await t.settle();
+      const badge = await t.evaluate(() => document.querySelector('.hub-tile[data-tile="/feedback"] .hub-tile-badge')?.textContent.trim() ?? null);
+      t.eq('Team admin: the Feedback tile counts New (old and new spelling)', badge, String(N));
+      await t.open('/dashboard', { persona: 'admin', mig, ready: '.nav-avatar-btn' });
       await t.press('.nav-avatar-btn');
       await t.waitFor('.nav-avatar-menu');
       await t.settle();
-      const badge = await t.evaluate(() => document.querySelector('.nav-avatar-menu a[href="/feedback"] .nav-badge')?.textContent.trim() ?? null);
-      t.eq('admin avatar menu: Feedback badge counts New (old and new spelling)', badge, String(N));
-      await t.open('/dashboard', { persona: 'mentor', mig, ready: '.nav-avatar-btn' });
-      await t.press('.nav-avatar-btn');
-      await t.waitFor('.nav-avatar-menu');
-      t.eq('mentor avatar menu has no Feedback link (0, against 1 for the admin)', await t.count('.nav-avatar-menu a[href="/feedback"]'), 0);
+      const total = Number(await t.evaluate(() => document.querySelector('.nav-avatar-menu a[href="/manage"] .nav-badge')?.textContent.trim() ?? '0'));
+      t.check('the Team admin item in the menu carries a total that includes the New feedback', total >= N, `menu total ${total}, feedback ${N}`);
+      await t.open('/manage', { persona: 'mentor', mig, ready: '.hub-tile' });
+      t.eq('mentor Team admin has no Feedback tile (0, against 1 for the admin)', await t.count('.hub-tile[data-tile="/feedback"]'), 0);
     }
 
     // ════ the widget ═════════════════════════════════════════════════════

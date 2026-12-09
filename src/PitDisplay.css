@@ -1,0 +1,143 @@
+/* The pit display (ledger 0045). One screen at TV sizes (1920x1080 and
+   1280x720: the grid is the height of the window under the top bar, and every
+   size below is tied to that height, so nothing scrolls); stacked on a phone.
+   Alliance red and blue are the field's meaning here, always beside the words
+   RED or BLUE, never the only signal. Tokens only (src/theme.css). */
+
+/* TV mode: the app's own chrome goes away (App.jsx ProtectedLayout). */
+html.pd-tv .navbar, html.pd-tv .fb-launch, html.pd-tv .fb-panel, html.pd-tv .tour-invite { display: none !important; }
+
+.pd-wrap { box-sizing: border-box; width: 100%; padding: 10px 16px 12px; color: var(--text); font-family: var(--font-ui); background: var(--bg); }
+.pd-wrap *, .pd-wrap *::before, .pd-wrap *::after { box-sizing: border-box; }
+.pd-wrap h1, .pd-wrap p { margin: 0; }
+.pd-refused { padding: 24px 16px; display: grid; gap: 12px; }
+.pd-refused a { color: var(--gold); }
+
+.pd-eyebrow { display: block; font: 600 clamp(11px, 1.45vh, 17px) var(--font-mono); text-transform: uppercase; letter-spacing: .14em; color: var(--steel); }
+.pd-sub { display: block; color: var(--steel); font-size: clamp(13px, 1.85vh, 22px); line-height: 1.25; }
+.pd-age { font: clamp(11px, 1.3vh, 15px) var(--font-mono); color: var(--muted); }
+.pd-big { display: block; font: 700 clamp(28px, 5.4vh, 64px) var(--font-mono); line-height: 1; letter-spacing: -.01em; }
+.pd-warn-text { color: var(--warn); }
+.pd-label { font-size: clamp(22px, 4vh, 48px); overflow-wrap: anywhere; }
+
+.pd-top { grid-area: top; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--border-strong); }
+.pd-brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.pd-mark { width: clamp(30px, 4.4vh, 52px); height: auto; }
+.pd-top h1 { font-size: clamp(18px, 2.9vh, 34px); font-weight: 700; line-height: 1.1; overflow-wrap: anywhere; }
+.pd-status { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.pd-clock { font: clamp(18px, 2.9vh, 34px) var(--font-mono); color: var(--text); }
+.pd-pill { font: 600 clamp(12px, 1.5vh, 17px) var(--font-mono); padding: 5px 10px; border-radius: 999px; border: 1px solid currentColor; }
+.pd-ok { color: var(--ok); }
+.pd-warn { color: var(--warn); }
+.pd-btn { min-height: 44px; padding: 0 16px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font: 600 15px var(--font-ui); cursor: pointer; }
+.pd-primary { border-color: var(--gold-fill-dim); background: var(--gold-fill); color: var(--on-gold); }
+.pd-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.pd-banner { grid-area: banner; margin-top: 8px !important; padding: 8px 12px; border: 1px solid var(--warn); border-radius: var(--radius); color: var(--text); font-size: clamp(14px, 1.9vh, 22px); }
+
+/* Panels */
+.pd-hero, .pd-matchup, .pd-tile, .pd-panel { position: relative; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); min-width: 0; }
+.pd-hero > .pd-age, .pd-matchup > .pd-age, .pd-tile > .pd-age { position: absolute; right: 10px; bottom: 6px; }
+
+/* The hero: next match, countdown, win chance. The alliance shows as a thick
+   left edge AND the word, so color is never alone. */
+.pd-hero { grid-area: hero; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: center; padding: clamp(10px, 1.8vh, 24px) clamp(14px, 1.6vw, 28px) clamp(18px, 2.6vh, 30px); border-left-width: 10px; }
+.pd-hero.pd-al-red { border-left-color: var(--alliance-red); }
+.pd-hero.pd-al-blue { border-left-color: var(--alliance-blue); }
+.pd-hero > div { min-width: 0; display: grid; gap: clamp(4px, .8vh, 10px); align-content: center; }
+.pd-match { font: 700 clamp(48px, 13vh, 160px) var(--font-mono); line-height: .9; color: var(--gold); letter-spacing: -.03em; }
+.pd-count { font: 700 clamp(40px, 10.5vh, 128px) var(--font-mono); line-height: .95; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.pd-urgent .pd-count { color: var(--warn); }
+.pd-odds { font: 700 clamp(40px, 10.5vh, 128px) var(--font-mono); line-height: .95; }
+.pd-alliance { justify-self: start; padding: 4px 12px; border-radius: var(--radius); font: 700 clamp(14px, 2.3vh, 28px) var(--font-ui); letter-spacing: .06em; color: var(--on-strong); }
+.pd-alliance-red { background: var(--alliance-red); color: var(--on-strong); }
+.pd-alliance-blue { background: var(--alliance-blue); color: var(--on-strong); }
+.pd-bar { height: clamp(10px, 1.6vh, 20px); border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border-strong); overflow: hidden; }
+.pd-bar i { display: block; height: 100%; background: var(--gold-fill); }
+.pd-bar .pd-fill-red { background: var(--alliance-red); }
+.pd-bar .pd-fill-blue { background: var(--alliance-blue); }
+
+/* Partners and opponents */
+.pd-matchup { grid-area: match; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 12px; padding: clamp(8px, 1.3vh, 16px) 12px clamp(20px, 2.6vh, 28px); }
+.pd-vs { align-self: center; font: 700 clamp(18px, 3vh, 36px) var(--font-mono); color: var(--muted); }
+.pd-side-cards { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; min-width: 0; min-height: 0; }
+.pd-cards-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.pd-al-red .pd-cards-head .pd-eyebrow { color: var(--text); border-left: 6px solid var(--alliance-red); padding-left: 8px; }
+.pd-al-blue .pd-cards-head .pd-eyebrow { color: var(--text); border-left: 6px solid var(--alliance-blue); padding-left: 8px; }
+.pd-pred { font: 700 clamp(16px, 2.6vh, 32px) var(--font-mono); }
+.pd-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; min-height: 0; }
+.pd-card { display: flex; flex-direction: column; gap: clamp(2px, .5vh, 6px); padding: clamp(6px, 1.1vh, 14px) clamp(8px, .8vw, 14px); border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--surface-2); min-width: 0; overflow: hidden; }
+.pd-card-us { border: 2px solid var(--gold); }
+.pd-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.pd-team { font: 700 clamp(26px, 5.6vh, 68px) var(--font-mono); line-height: 1; }
+.pd-us-tag { font: 700 clamp(11px, 1.5vh, 17px) var(--font-mono); padding: 2px 8px; border-radius: var(--radius); background: var(--gold-fill); color: var(--on-gold); }
+.pd-name { color: var(--steel); font-size: clamp(12px, 1.7vh, 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-meter { height: clamp(6px, 1vh, 12px); background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+.pd-meter i { display: block; height: 100%; background: var(--gold-fill); }
+.pd-pts { font: 700 clamp(14px, 2.4vh, 30px) var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-split { font: clamp(11px, 1.5vh, 18px) var(--font-mono); color: var(--steel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-tags { display: flex; flex-wrap: wrap; gap: 4px; min-height: 0; }
+.pd-tag { font: normal 600 clamp(11px, 1.45vh, 17px) var(--font-ui); padding: 1px 7px; border-radius: var(--radius); border: 1px solid currentColor; white-space: nowrap; }
+.pd-tag-warn { color: var(--warn); }
+.pd-tag-info { color: var(--info); }
+.pd-tag-ok { color: var(--ok); }
+.pd-tag-muted { color: var(--muted); }
+
+/* Robot, battery and record tiles */
+.pd-side { grid-area: side; display: grid; grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 10px; min-height: 0; }
+.pd-tile { display: grid; align-content: center; gap: clamp(3px, .6vh, 8px); padding: clamp(8px, 1.3vh, 16px) 14px clamp(18px, 2.4vh, 26px); overflow: hidden; }
+
+/* Upcoming, rankings, event news */
+.pd-lists { grid-area: lists; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; min-height: 0; }
+.pd-panel { padding: clamp(6px, 1.1vh, 14px) 14px; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 6px; }
+.pd-upcoming, .pd-ranks, .pd-news ul { list-style: none; margin: 0; padding: 0; min-height: 0; }
+.pd-upcoming { display: grid; grid-auto-rows: minmax(0, 1fr); gap: 4px; }
+.pd-upcoming li { display: grid; grid-template-columns: 4.2em auto minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: clamp(14px, 2.1vh, 26px); border-bottom: 1px solid var(--border); min-height: 0; }
+.pd-upcoming b { font-family: var(--font-mono); }
+.pd-chip { font: 700 clamp(11px, 1.4vh, 16px) var(--font-mono); padding: 2px 8px; border-radius: var(--radius); }
+.pd-with { color: var(--steel); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pd-away { font-family: var(--font-mono); color: var(--muted); white-space: nowrap; }
+.pd-ranks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); grid-auto-flow: column; column-gap: 16px; row-gap: 2px; }
+.pd-ranks li { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; align-items: center; gap: 8px; font: clamp(14px, 2.1vh, 26px) var(--font-mono); border-bottom: 1px solid var(--border); min-height: 0; }
+.pd-ranks b { color: var(--muted); }
+.pd-ranks .pd-us { background: var(--gold-a14); border-left: 4px solid var(--gold); padding-left: 4px; font-weight: 700; }
+.pd-us-line { color: var(--text); }
+.pd-news ul { display: grid; gap: 6px; font-size: clamp(13px, 1.9vh, 22px); }
+
+.pd-foot { grid-area: foot; display: flex; flex-wrap: wrap; gap: 6px 18px; padding-top: 6px; font: clamp(11px, 1.3vh, 14px) var(--font-mono); color: var(--muted); }
+.pd-foot a { color: var(--steel); }
+
+/* TV sizes and laptops: one screen, no scroll. */
+@media (min-width: 900px) and (min-height: 540px) {
+  .pd-wrap:not(.pd-refused) {
+    height: calc(100dvh - var(--pd-top, 0px));
+    overflow: hidden;
+    display: grid; gap: clamp(6px, 1vh, 12px);
+    grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1.05fr) minmax(0, 1.2fr) minmax(0, .9fr) auto;
+    grid-template-areas: "top top" "banner banner" "hero side" "match side" "lists lists" "foot foot";
+  }
+  .pd-is-tv:not(.pd-refused) { height: 100dvh; }
+  html.pd-tv, html.pd-tv body { overflow: hidden; }
+}
+
+/* Phones and small windows: stacked, scrolls like any page. */
+@media (max-width: 899px), (max-height: 539px) {
+  .pd-wrap { display: grid; gap: 10px; padding: 10px 12px 20px; }
+  /* The named areas belong to the TV grid only; here every panel takes its own row. */
+  .pd-wrap > * { grid-area: auto; }
+  .pd-hero { grid-template-columns: 1fr; gap: 10px; }
+  .pd-matchup { grid-template-columns: 1fr; }
+  .pd-vs { justify-self: center; }
+  .pd-side { grid-template-rows: none; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .pd-lists { grid-auto-flow: row; }
+  .pd-upcoming li, .pd-ranks li { min-height: 36px; }
+  .pd-ranks { grid-template-rows: none; grid-auto-flow: row; }
+  .pd-upcoming li { grid-template-columns: 3.6em auto minmax(0, 1fr); }
+  .pd-away { display: none; }
+  .pd-tag { white-space: normal; }
+}
+@media (max-width: 420px) {
+  .pd-cards { gap: 6px; }
+  .pd-team { font-size: 24px; }
+  .pd-split { white-space: normal; }
+}

@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
+import { DialogPanel } from './Dialog'
+import { laDateKey } from './hoursUtils'
 import { supabase } from './supabase'
 import { displayName } from './names'
 import { resolveCurrentSeason } from './seasons'
@@ -163,7 +165,7 @@ function ParentResponseBlock({ response, onResend, resendState }) {
 function Detail({ app, onClose, onConfirmDiscord, busy, response, onResend, resendState }) {
   return (
     <div className="ap-modal-backdrop" onClick={onClose}>
-      <div className="ap-modal" onClick={e => e.stopPropagation()}>
+      <DialogPanel className="ap-modal" onClose={onClose}>
         <div className="ap-modal-head">
           <div>
             <h2 className="ap-modal-title">{displayName(app.profiles)}</h2>
@@ -236,7 +238,7 @@ function Detail({ app, onClose, onConfirmDiscord, busy, response, onResend, rese
           </label>
           <Row label="Conduct ack" value={yn(app.conduct_acknowledged)} />
         </div>
-      </div>
+      </DialogPanel>
     </div>
   )
 }
@@ -373,12 +375,13 @@ export default function ApplicationsPage({ hasRole = () => false }) {
       </div>
 
       <div className="ap-controls">
-        <select className="ap-input" value={seasonId} onChange={e => { setSeasonId(e.target.value); setOpen(null) }}>
+        <select className="ap-input" aria-label="Season" value={seasonId} onChange={e => { setSeasonId(e.target.value); setOpen(null) }}>
           {(seasons ?? []).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <input
           className="ap-input ap-search"
           type="search"
+          aria-label="Search applications"
           placeholder="Search name, pathway, subteam, Discord…"
           value={q}
           onChange={e => setQ(e.target.value)}
@@ -397,7 +400,7 @@ export default function ApplicationsPage({ hasRole = () => false }) {
           disabled={!filtered?.length}
           onClick={() => downloadCsv(
             rowsToCsv(filtered.map(a => ({ ...a, _response: responses[a.id] ?? null }))),
-            `applications-${(season?.name ?? 'season').replace(/\s+/g, '-').toLowerCase()}-${new Date().toISOString().slice(0, 10)}.csv`,
+            `applications-${(season?.name ?? 'season').replace(/\s+/g, '-').toLowerCase()}-${laDateKey(Date.now())}.csv`,
           )}
         >
           Export CSV

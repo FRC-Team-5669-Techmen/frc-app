@@ -1,0 +1,590 @@
+# THE HAND ENTRIES: the connector's own MCP tools, phone first.
+#
+# The only hand-written layer besides functions.yaml and exclusions.yaml.
+# `npm run connector:build` compiles this into
+# api/_lib/connector/registry.generated.json. Edit this file, never that one.
+#
+# Each tool:
+#   describe   one sentence in his words (members, hours, sign-outs, events),
+#              never a table or column name, under 200 characters
+#   say        three or more ways he would actually say it
+#   kind       read      reads as him through `read` steps, writes nothing
+#              function  one database function, through connector_call at
+#                        the function's level (functions.yaml or generated)
+#   args       name -> {type, describe, required, enum, resolve}
+#              resolve: member  -> a name or email, matched against the roster
+#                       event   -> an event title or id, matched against the schedule
+#                       signout -> a pending sign-out, matched by the member's name
+#   function   (kind function) the database function, and `map` from tool
+#              arguments to its arguments
+#   The level and the undo of a function tool are its function entry's
+#   (functions.yaml, or the generated one), never restated here.
+#
+# Anything here may only call a function the app already calls. Since ledger
+# 0014 the app makes no direct table write (every page write is a function,
+# src/writeVia.js), so every action the app has can have a tool here.
+#
+# map templates: $args.x (the tool argument as given), $resolved.x.y (a
+# resolved member or event), $said, and $la.x (a time he said, read as Los
+# Angeles wall-clock time and sent as an instant).
+
+find_member:
+  describe: Find a team member by name, nickname or email, with their roles and sub-teams.
+  say: ["find Riley", "who is Sam Student", "look up the kid named Jordan", "what's Casey's email"]
+  kind: read
+  args:
+    name: {type: string, describe: "A first name, nickname, last name or email", required: true}
+
+list_members:
+  describe: List team members with their roles, optionally only one role or only active members.
+  say: ["list the team", "who are the mentors", "show me every student", "list the leads"]
+  kind: read
+  args:
+    role: {type: string, describe: "Only members holding this role", enum: [student, mentor, lead, admin, parent]}
+    status: {type: string, describe: "Only members with this status (active by default)", enum: [active, inactive, alumni, all]}
+
+team_attendance:
+  describe: Every member's signed-in hours, check-ins and last check-in in one list, lowest first, to see who has not shown up. Filters by role, status, hours or no check-in since a date.
+  say: ["who has not shown up", "list everyone's hours", "who hasn't checked in since September", "which students have under 5 hours", "who should I take off the roster"]
+  kind: read
+  args:
+    role: {type: string, describe: "Only members holding this role", enum: [student, mentor, lead, admin, parent]}
+    status: {type: string, describe: "Only members with this status (active by default)", enum: [active, inactive, alumni, all]}
+    min_hours: {type: number, describe: "Only members with at least this many signed-in hours"}
+    max_hours: {type: number, describe: "Only members with at most this many signed-in hours"}
+    no_checkin_since: {type: string, describe: "Only members with no check-in on or after this date, YYYY-MM-DD (never checked in counts)"}
+    since: {type: string, describe: "Also count hours and check-ins since this date, YYYY-MM-DD"}
+    include: {type: string, describe: "members (default) leaves out parent-only accounts and approved emails with no account; all keeps them, marked", enum: [members, all]}
+    sort: {type: string, describe: "hours (lowest first, default), hours_desc, last_check_in (oldest first) or name", enum: [hours, hours_desc, last_check_in, name]}
+    limit: {type: integer, describe: "How many to list (300 at most, the default)"}
+
+set_member_status:
+  describe: Mark one or many members inactive, alumni or active in one change, with the reason. Always asks first and lists every name.
+  say: ["mark these five inactive, they never came", "take Riley and Sam off the active roster", "make the seniors who left alumni", "put Jordan back to active"]
+  kind: function
+  function: admin_set_member_status_bulk
+  args:
+    members: {type: array, items: string, describe: "The members, by name or email, as a list", required: true, resolve: members}
+    status: {type: string, describe: "The status to set", required: true, enum: [inactive, alumni, active]}
+    reason: {type: string, describe: "Why, in his words; kept on each member's admin log", required: true}
+  map:
+    p_members: $resolved.members.ids
+    p_status: $args.status
+    p_reason: $args.reason
+
+todays_signins:
+  describe: Who checked in today, who is still in the shop, and which sign-outs are waiting.
+  say: ["who's here today", "who signed in today", "who is still in the shop", "any sign-outs waiting"]
+  kind: read
+  args: {}
+
+approve_signout:
+  describe: Approve the session in a member's pending sign-out with their work note. An obsolete request cannot close a newer session.
+  say: ["approve Riley's sign-out", "sign Sam out", "okay Jordan's sign out", "approve the sign-out from Casey"]
+  kind: function
+  function: approve_signout
+  args:
+    member: {type: string, describe: "Whose pending sign-out to approve (a name)", required: true, resolve: signout}
+  map:
+    p_request: $resolved.member.request_id
+
+member_hours:
+  describe: A member's hours this week against what is required, their standing, and this month's meetings.
+  say: ["how many hours does Riley have", "what are Sam's hours this week", "is Jordan on track", "check Casey's standing"]
+  kind: read
+  args:
+    member: {type: string, describe: "The member (a name or email)", required: true, resolve: member}
+
+correct_hours:
+  describe: Add or take away hours for a member, in one category, with the reason. Taking hours away always asks first.
+  say: ["give Riley two build hours for the Saturday fix", "add an hour of outreach to Sam for the library demo", "take half an hour off Jordan, double counted", "credit Casey three volunteer hours"]
+  kind: function
+  function: staff_add_hour_adjustment
+  args:
+    member: {type: string, describe: "The member (a name or email)", required: true, resolve: member}
+    hours: {type: number, describe: "Hours to add; negative to take away", required: true}
+    category: {type: string, describe: "Which kind of hours", required: true, enum: [build, outreach, volunteer, competition]}
+    reason: {type: string, describe: "Why, in his words; it is shown to the member", required: true}
+  map:
+    p_member: $resolved.member.id
+    p_category: $args.category
+    p_hours: $args.hours
+    p_reason: $args.reason
+
+list_events:
+  describe: The team schedule between two dates (this week and next by default).
+  say: ["what's on the schedule", "what's happening this week", "list next week's events", "when is the next build"]
+  kind: read
+  args:
+    from: {type: string, describe: "First day, YYYY-MM-DD (today by default)"}
+    to: {type: string, describe: "Last day, YYYY-MM-DD (two weeks from the first by default)"}
+
+create_event:
+  describe: Add an event to the team schedule, times in Los Angeles time. It reaches Discord and phones like any event; undo deletes it.
+  say: ["add a build Saturday 9 to 1", "schedule a meeting Tuesday at lunch", "put the outreach event on the calendar", "add a potluck on the 14th at 6"]
+  kind: function
+  function: schedule_create_event
+  args:
+    title: {type: string, describe: "What the event is called", required: true}
+    kind: {type: string, describe: "What kind of event", required: true, enum: [build, meeting, competition, potluck, outreach, volunteering, training, other]}
+    start: {type: string, describe: "When it starts, YYYY-MM-DD HH:MM, Los Angeles time", required: true}
+    end: {type: string, describe: "When it ends, YYYY-MM-DD HH:MM, Los Angeles time", required: true}
+    location: {type: string, describe: "Where it is"}
+    notes: {type: string, describe: "Notes shown on the event"}
+  map:
+    p_title: $args.title
+    p_kind: $args.kind
+    p_starts_at: $la.start
+    p_ends_at: $la.end
+    p_location: $args.location
+    p_notes: $args.notes
+
+event_signups:
+  describe: Who said going, maybe or not going to an event.
+  say: ["who's coming Saturday", "who signed up for the outreach event", "how many are going to the build", "who said maybe"]
+  kind: read
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+
+trip_boards:
+  describe: The carpool and food boards for a trip, as staff see them.
+  say: ["show the Beach Blitz carpool", "who is driving to the competition", "what food is still needed for the trip", "carpool board"]
+  kind: read
+  args:
+    trip: {type: string, describe: "The trip (a title); the next one when not said"}
+    full: {type: boolean, describe: "true for the whole board with phones, pickups and allergy detail; a summary otherwise"}
+
+send_family_link:
+  describe: Email a family their trip sign-up link again, to every email on the family or one of them. Always asks first.
+  say: ["send Joseph Tran's family their Beach Blitz link", "resend the trip link to Riley's mom", "the Tran family needs their sign-up link again", "email Sam's parents the carpool form link"]
+  kind: function
+  function: staff_send_trip_link
+  args:
+    student: {type: string, describe: "The student whose family it is (a name)", required: true, resolve: member}
+    trip: {type: string, describe: "Part of the trip title, when the student is on more than one coming trip"}
+    email: {type: string, describe: "Only this one email on the family; every email when not said"}
+  map:
+    p_student: $resolved.student.id
+    p_trip: $args.trip
+    p_email: $args.email
+
+parent_responses:
+  describe: Parent questionnaire answers this season (supervision, meals, driving, employer, donation), one line per family.
+  say: ["what did the parents say", "which parents can drive", "who offered to help with meals", "parent form responses"]
+  kind: read
+  args:
+    member: {type: string, describe: "Only this student's family (a name)", resolve: member}
+
+set_team_role:
+  describe: Give a member a team role or take one away. Taking a role away always asks first.
+  say: ["make Riley a lead", "give Sam the mentor role", "take lead off Jordan", "make Casey a student again"]
+  kind: function
+  function: admin_set_member_role
+  args:
+    member: {type: string, describe: "The member (a name or email)", required: true, resolve: member}
+    role: {type: string, describe: "The role", required: true, enum: [student, mentor, lead, admin, parent]}
+    grant: {type: boolean, describe: "true to give the role, false to take it away", required: true}
+  map:
+    p_member: $resolved.member.id
+    p_role: $args.role
+    p_grant: $args.grant
+
+set_member_name:
+  describe: Fix the real name a member shows under on the roster, and their nickname if he says one. Undo puts the old name back.
+  say: ["Riley's real name is Riley Ortega", "change Sam's name to Samuel Diaz", "fix the spelling of Casey's last name", "set Jordan's nickname to JJ"]
+  kind: function
+  function: admin_set_member_name
+  args:
+    member: {type: string, describe: "The member (a name or email)", required: true, resolve: member}
+    full_name: {type: string, describe: "Their full real name, first and last", required: true}
+    nickname: {type: string, describe: "Their nickname, only when he says one; empty clears it"}
+  map:
+    p_member: $resolved.member.id
+    p_full_name: $args.full_name
+    p_nickname: $args.nickname
+
+merge_accounts:
+  describe: Move everything a duplicate account has (a summer Gmail login) onto the member's real school account. Always asks first.
+  say: ["merge Riley's Gmail account into her school account", "Sam has two accounts, move the old one into the school one", "combine Jordan's accounts", "move everything from the personal email to the school email"]
+  kind: function
+  function: admin_merge_member
+  args:
+    from: {type: string, describe: "The duplicate account to merge away (a name or email)", required: true, resolve: member}
+    into: {type: string, describe: "The account to keep, usually the school email", required: true, resolve: member}
+    reason: {type: string, describe: "Why, in his words", required: true}
+  map:
+    p_from: $resolved.from.id
+    p_into: $resolved.into.id
+    p_reason: $args.reason
+
+feedback_inbox:
+  describe: The app feedback inbox, newest first, with who sent it and its status.
+  say: ["any new feedback", "what bugs came in", "read the feedback inbox", "show feedback marked in progress"]
+  kind: read
+  args:
+    status: {type: string, describe: "Only this status (new by default)", enum: [new, seen, in_progress, done, wont_do, spam, all]}
+    limit: {type: integer, describe: "How many (10 by default, at most 50)"}
+
+feedback_set_status:
+  describe: Move feedback reports to a status (seen, in progress, done, won't do, spam, back to new). Undo puts them back.
+  say: ["mark that feedback done", "move those three to in progress", "mark the bug report seen", "that one is spam"]
+  kind: function
+  function: feedback_set_status
+  args:
+    ids: {type: array, items: string, describe: "The report ids from feedback_inbox", required: true}
+    status: {type: string, describe: "The status to move them to", required: true, enum: [new, seen, in_progress, done, wont_do, spam]}
+  map:
+    p_ids: $args.ids
+    p_status: $args.status
+
+feedback_reply:
+  describe: Answer a feedback report; the member who sent it gets it in the app, by email and on their phone. Always asks first.
+  say: ["reply to that feedback", "tell Riley we fixed it", "answer the bug report", "tell them it's fixed in today's update"]
+  kind: function
+  function: feedback_reply
+  args:
+    id: {type: string, describe: "The report id from feedback_inbox", required: true}
+    message: {type: string, describe: "The answer, in his words", required: true}
+  map:
+    p_feedback: $args.id
+    p_body: $args.message
+
+report_gap:
+  describe: File what the app cannot do to the feedback inbox, marked from the connector, so it gets built.
+  say: ["the app can't do that, log it", "file that as a missing feature", "remember we need a seating chart"]
+  kind: function
+  function: connector_report_gap
+  args:
+    what_is_missing: {type: string, describe: "What the app could not do, in plain words", required: true}
+  map:
+    p_said: $said
+    p_missing: $args.what_is_missing
+
+undo_last:
+  describe: Undo the newest change made through Claude that can be undone.
+  say: ["undo that", "take that back", "undo the last change"]
+  kind: builtin
+  args: {}
+
+find_tool:
+  describe: Find the app action for something not covered by a named tool; answers how to call it with call_app.
+  say: ["is there a way to void a session", "can you log a safety violation", "how do I remind families to sign up"]
+  kind: builtin
+  args:
+    query: {type: string, describe: "What he wants done, in his words", required: true}
+
+call_app:
+  describe: Run any app action find_tool named, as him. Reads run at once; changes preview first when they ask first.
+  say: ["void Sam's last session", "log a safety violation for Riley", "remind the families"]
+  kind: builtin
+  args:
+    name: {type: string, describe: "The action name find_tool gave", required: true}
+    args: {type: object, describe: "Its arguments, by the names find_tool gave", required: true}
+
+scouting_event:
+  describe: Read an event's scouting records, personal pick lists and message delivery states.
+  say: ["show scouting for Beach Blitz", "what do we know about these robots", "check our scouting notes"]
+  kind: read
+  args:
+    event: {type: string, describe: "The calendar event name or id", required: true, resolve: event}
+
+pick_board:
+  describe: "The pick board: teams ranked automatically for our picks, the Must pick and Avoid marks, and in alliance selection who picks now and the best team for us."
+  say: ["who should we pick", "best available team", "show the pick board for Beach Blitz", "who is on the clock", "what are our top picks", "where is 254 on our list", "why is 3476 ranked first"]
+  kind: read
+  args:
+    event: {type: string, describe: "The calendar event name or id", required: true, resolve: event}
+    team: {type: integer, describe: "One team to explain in full"}
+    limit: {type: integer, describe: "How many teams to list (15 by default, 60 at most)"}
+
+preview_scouting_import:
+  describe: Preview event teams, match schedules and estimates, or read the Nexus pit map, without saving changes.
+  say: ["preview the Beach Blitz team import", "fetch the scouting event data", "look up this event's teams and matches"]
+  kind: read
+  args:
+    event: {type: string, describe: "The calendar event name or id", required: true, resolve: event}
+    event_key: {type: string, describe: "The provider event key, such as 2026dal", required: true}
+    mode: {type: string, describe: "Use pit_map for read-only Nexus geometry; omit for the manager-only team import", enum: [pit_map]}
+
+# ledger 0017: the battery log (0026).
+list_batteries:
+  describe: The batteries worst first, with charge, rested voltage, robot-measured resistance and trend, the latest verdict, brownouts, and whether a worn battery or robot wiring is to blame.
+  say: ["which batteries are ready", "how are the batteries", "what's flagged on the battery board", "show me B07's history", "is it the battery or the robot wiring", "which battery has high resistance"]
+  kind: read
+  args:
+    show: {type: string, describe: "Which ones (in service by default)", enum: [in_service, match_ready, check, all]}
+    battery: {type: string, describe: "One battery's label, such as B07, for its recent runs"}
+
+list_robot_matches:
+  describe: The robot match log, newest first, with shots at an active and a closed HUB, ready percent, battery minimum, brownouts and hang time. Filter by kind, event, driver, battery or dates.
+  say: ["show the robot matches", "how did Riley drive this week", "which matches browned out", "list the real matches at Beach Blitz", "matches on battery B07"]
+  kind: read
+  args:
+    kind: {type: string, describe: "Only this kind of match; real means on a real field", enum: [real, practice, qual, playoff, practice_fms, auto_test, teleop_session, fms]}
+    event: {type: string, describe: "Only matches at this competition, by title"}
+    driver: {type: string, describe: "Only matches this member drove, by name"}
+    battery: {type: string, describe: "Only matches on this battery, such as B07"}
+    from: {type: string, describe: "From this date, YYYY-MM-DD"}
+    to: {type: string, describe: "To this date, YYYY-MM-DD"}
+    trends: {type: boolean, describe: "Also give per-driver and per-battery trends"}
+    limit: {type: integer, describe: "How many matches to list (25 by default, 200 at most)"}
+
+get_robot_match:
+  describe: "One robot match in full: scoring, battery by phase, power (rested volts, resistance, the lowest moment, brownouts, verdict), why it was not ready, the timeline, crew, notes and video."
+  say: ["show me qm12", "what happened in practice 3", "why did the robot brown out in qm7", "open the last match", "was the brownout in qm7 the battery or the robot"]
+  kind: read
+  args:
+    match: {type: string, describe: "The match label, such as qm12 or practice 3, or last for the newest", required: true}
+
+compare_robot_matches:
+  describe: Two or more robot matches side by side, with the best value marked for each number.
+  say: ["compare qm12 and qm18", "compare practice 3, 4 and 5", "how did the last two matches compare"]
+  kind: read
+  args:
+    matches: {type: string, describe: "The match labels, separated by commas, or last 3 for the newest three", required: true}
+
+import_robot_matches_from_github:
+  describe: Bring the robot's new match files and pit battery load tests from GitHub into the app. Without a file it lists what is new; importing a file or the load tests always asks first.
+  say: ["import the robot matches", "pull the new match files", "what match files are new on GitHub", "import 20261031-101500_qual_12.json", "import the battery load tests"]
+  kind: function
+  function: robot_match_import
+  args:
+    file: {type: string, describe: "One match file name from the list, such as 20261031-101500_qual_12.json; leave out to list the new files"}
+    driver: {type: string, describe: "Who drove, when the typed name did not match one member", resolve: member}
+    operator: {type: string, describe: "Who operated, when the typed name did not match one member", resolve: member}
+    coach: {type: string, describe: "The drive coach, when the typed name did not match one member", resolve: member}
+    battery: {type: string, describe: "The battery, such as B07, when the typed label did not match", resolve: battery}
+    add_routine: {type: boolean, describe: "Add the file's auto as a new auto routine when it is not one yet"}
+    load_tests: {type: boolean, describe: "Import the new pit load tests from the robot's battery-history.csv instead of a match file"}
+  map:
+    p_file_name: $args.file
+
+set_robot_match_notes:
+  describe: Add notes, a video link, the alliance score, ranking points, TOWER, fouls or the scorer's ball count to one robot match. Always asks first.
+  say: ["note on qm12 for the driver: lost the turret lock twice", "the video for qm12 is youtube link", "qm12 scored 87 with 2 RP", "pit note on practice 3: check the breaker"]
+  kind: function
+  function: robot_match_update
+  args:
+    match: {type: string, describe: "The match label, such as qm12 or practice 3", required: true, resolve: robot_match}
+    role: {type: string, describe: "Whose note it is", enum: [driver, operator, coach, human_player, pit]}
+    notes: {type: string, describe: "The note, in his words"}
+    video: {type: string, describe: "A video link starting with https://"}
+    score: {type: integer, describe: "Our alliance's score"}
+    rp: {type: number, describe: "Ranking points we earned"}
+    tower: {type: string, describe: "How the climb went", enum: [none, level1, level2, level3, failed]}
+    fouls: {type: string, describe: "Fouls called on us"}
+    balls_in: {type: integer, describe: "The scorer's count of balls in"}
+  map:
+    p_id: $resolved.match.id
+
+log_battery_run:
+  describe: Log a battery run, such as B07 in qualification 12 resting at 12.9 volts with no brownout. Always asks first.
+  say: ["log B07 for qual 12, 12.9 before, 11.8 after, no brownout", "B03 browned out in practice match 2", "battery 5 bench test, 13.1 volts and 14 milliohms"]
+  kind: function
+  function: battery_log_run
+  args:
+    battery: {type: string, describe: "The battery label, such as B07", required: true, resolve: battery}
+    kind: {type: string, describe: "What the run was", required: true, enum: [match, practice_match, drive_practice, bench_test]}
+    match: {type: string, describe: "The match, such as qm12"}
+    volts_before: {type: number, describe: "Resting voltage before, if measured"}
+    volts_after: {type: number, describe: "Voltage after, if measured"}
+    resistance: {type: number, describe: "Internal resistance in milliohms from the Battery Beak, if measured"}
+    minutes: {type: integer, describe: "How many minutes it ran, if known"}
+    brownout: {type: string, describe: "Whether the robot browned out (unknown when not said)", enum: ["yes", "no", unknown]}
+    performance: {type: integer, describe: "How it performed, 1 weak to 5 strong, if said"}
+    notes: {type: string, describe: "Anything else he said about it"}
+  map:
+    p_battery: $resolved.battery.id
+    p_kind: $args.kind
+    p_match: $args.match
+    p_voltage_before: $args.volts_before
+    p_voltage_after: $args.volts_after
+    p_resistance: $args.resistance
+    p_minutes: $args.minutes
+    p_brownout: $args.brownout
+    p_performance: $args.performance
+    p_notes: $args.notes
+
+set_battery_charge:
+  describe: Mark a battery charged, charging, needing a charge, or in the robot. Undo puts the old state back.
+  say: ["B07 is charged", "put B03 in the robot", "B11 needs a charge", "battery 4 is on the charger"]
+  kind: function
+  function: battery_set_charge
+  args:
+    battery: {type: string, describe: "The battery label, such as B07", required: true, resolve: battery}
+    state: {type: string, describe: "The charge state", required: true, enum: [charged, charging, needs_charge, in_robot]}
+  map:
+    p_battery: $resolved.battery.id
+    p_state: $args.state
+
+list_drivers:
+  describe: The driver leaderboard for this season (or all time), highest Driver Score first, with real robot hours, MoSim hours and the coach average. Scored with the app's own rule (src/driverScore.js).
+  say: ["who are our best drivers", "show me the driver leaderboard", "how many hours has Riley driven", "driver rankings for all time"]
+  kind: read
+  args:
+    season: {type: string, describe: "this season (default) or all time", enum: [current, all]}
+    limit: {type: integer, describe: "How many drivers to list (10 by default)"}
+
+list_human_players:
+  describe: The human player leaderboard for this season (or all time), best Human Player Score first, with match run, rate and accuracy, and who still needs attempts to rank.
+  say: ["who is our best human player", "show me the human player leaderboard", "how accurate is Riley as human player", "human player rankings for all time"]
+  kind: read
+  args:
+    season: {type: string, describe: "this season (default) or all time", enum: [current, all]}
+    limit: {type: integer, describe: "How many ranked players to list (10 by default)"}
+# ledger 0024 Part 2: the season and competition audit (docs/decisions/51).
+sign_in_out:
+  describe: Sign a member in or out of the shop now (or at a time he says), the way the quick pulse control does. Undo removes the check-in or check-out.
+  say: ["sign Riley in", "sign Sam out", "check Jordan in at 3:30", "Casey forgot to sign out at 6"]
+  kind: function
+  function: staff_add_event
+  args:
+    member: {type: string, describe: "The member (a name or email)", required: true, resolve: member}
+    direction: {type: string, describe: "in or out", required: true, enum: [in, out]}
+    at: {type: string, describe: "When, YYYY-MM-DD HH:MM Los Angeles time; now when not said"}
+    category: {type: string, describe: "Which kind of hours (build by default)", enum: [build, outreach, volunteer, competition]}
+    reason: {type: string, describe: "Why, if he said; kept on the attendance audit"}
+  map:
+    p_member: $resolved.member.id
+    p_type: $args.direction
+    p_event_time: $la.at
+    p_category: $args.category
+    p_reason: $args.reason
+
+trip_signups:
+  describe: Which families on a trip have not answered the trip form yet, and which said FIRST registration or the school form is not done.
+  say: ["which families haven't signed up for Beach Blitz", "who still needs to fill out the trip form", "who hasn't done FIRST registration", "trip sign-up status"]
+  kind: read
+  args:
+    trip: {type: string, describe: "The trip (part of its title); the next one when not said"}
+
+auto_routines:
+  describe: The auto routines with their success streaks, success rate over the last ten runs, and which are competition-ready.
+  say: ["which autos are ready", "how is the two-piece auto doing", "auto streaks", "what's our most reliable auto"]
+  kind: read
+  args:
+    show: {type: string, describe: "active routines (default), only ready ones, or all including retired", enum: [active, ready, all]}
+
+preview_announcement:
+  describe: Check a Discord announcement as a dry run, with the exact message and pings it would post. Never posts; he sends it from the Announce page.
+  say: ["draft a Discord announcement that build is canceled", "preview an announcement pinging the parents", "what would the Discord post look like"]
+  kind: read
+  args:
+    message: {type: string, describe: "The announcement text", required: true}
+    channel: {type: string, describe: "The channel (announcements by default)", enum: [announcements, general, event-logistics, parents]}
+    roles: {type: array, items: string, describe: "Announcement role names to ping, if any"}
+
+log_auto_run:
+  describe: Log one run of an auto routine as success, partial or fail, with what went wrong and the battery. Always asks first.
+  say: ["log the two-piece auto as a success", "the taxi auto failed, it hit the wall", "auto run partial on B07", "log a fail for the center auto"]
+  kind: function
+  function: auto_log_run
+  args:
+    routine: {type: string, describe: "The auto routine's name", required: true, resolve: routine}
+    result: {type: string, describe: "How it went", required: true, enum: [success, partial, fail]}
+    problem: {type: string, describe: "What went wrong, if he said"}
+    battery: {type: string, describe: "The battery label, such as B07, if said", resolve: battery}
+    location: {type: string, describe: "Where it ran (shop, field, an event), if said"}
+  map:
+    p_routine: $resolved.routine.id
+    p_result: $args.result
+    p_problem: $args.problem
+    p_battery: $resolved.battery.id
+    p_location: $args.location
+
+event_roster:
+  describe: An event's roster as staff see it - who has which role (driver, pit crew, scout and so on), whether it is posted, and declared conflicts.
+  say: ["who's on the Beach Blitz roster", "who is driving at the competition", "is the roster posted", "who said they can't make it"]
+  kind: read
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+
+role_board:
+  describe: The role board for an event (Beach Blitz by default when named) - per time slot and role, who is assigned, backup and asked, and how many are still needed.
+  say: ["show the Beach Blitz role board", "who is scouting Saturday", "which pit slots are still unfilled", "who asked to be drive coach", "who is on lunch pit watch"]
+  kind: read
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+    day: {type: string, describe: "Only this day: a date like 2026-10-31 or a weekday like Saturday"}
+    ids: {type: boolean, describe: "true to include each request id"}
+
+assign_roles:
+  describe: Assign, back up, set to asked or remove members on an event role board in one go - by name, for one slot, or every slot on a day. Overfilling is fine; no eligibility check. Always asks first.
+  say: ["assign Paul scouting lead for all of Saturday", "make Seth a backup scout in Qualifications 3", "put me down as drive coach for every match Sunday", "take Riley off pit crew in Lunch: pit watch A", "assign these six scouts to Quals 2"]
+  kind: function
+  function: staff_set_role_statuses
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+    items: {type: array, items: object, describe: "The changes. Each: member (a name, or me), role (team_captain, driver, operator, human_player, drive_coach, pit_crew, battery_captain, scouting_lead, scout, safety_captain, media, impact_presenter, pit_speaker, meet_team), status (assigned, backup, asked, removed), and slot (its label, such as Qualifications 3) or day (a date or weekday: every slot that day needing the role).", required: true}
+  map:
+    p_event: $resolved.event.id
+    p_items: $args.items
+
+meet_team_notes:
+  describe: The Meet a team notes for a competition - every team the students met, what each does well, how they run, what they offer, what to copy, and who logged it.
+  say: ["what did we learn from other teams at Beach Blitz", "which teams did we meet", "what does 254 do well", "who offered us help at the competition", "which teams should we follow up with"]
+  kind: read
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+    team: {type: integer, describe: "Only this team number"}
+
+meet_team_progress:
+  describe: Who has done Meet a team at a competition - done, given a time slot but nothing logged yet, or no slot.
+  say: ["who hasn't met a team yet", "Meet a team progress for Beach Blitz", "who still owes a Meet a team note", "who has no Meet a team slot"]
+  kind: read
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+
+give_meet_team_slots:
+  describe: Give every active student without a Meet a team slot one at a competition, spread evenly, skipping slots where they have another role. Always asks first and lists every name and slot.
+  say: ["give everyone a Meet a team slot", "assign Meet a team slots for Beach Blitz", "put everyone without a slot into Meet a team", "fill the Meet a team boxes"]
+  kind: function
+  function: staff_meet_team_fill
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+  map:
+    p_event: $resolved.event.id
+    p_apply: true
+
+# ledger 0028d: the connector gaps of 2026-10-28 (48e69e1a, 33c4a50b, 566af99c).
+# place_in_car and decide_absences make one change per (day, way) or per
+# request, each its own call of the named function, asked as ONE question
+# (engine writeGroup); their runners are in GROUPED in tools.js, so no map.
+trip_day_roster:
+  describe: Per trip day, every student coming by name, with when they arrive and leave and whether they ride in a car there and home. For planning who does what each day.
+  say: ["who is coming each day of Beach Blitz", "who's at the competition Friday", "list who is going Saturday and how they get there", "which students are coming Sunday and when do they leave"]
+  kind: read
+  args:
+    trip: {type: string, describe: "The trip (part of its title); the next one when not said"}
+    day: {type: string, describe: "Only this day: a date like 2026-10-31 or a weekday like Saturday; every day when not said"}
+
+place_in_car:
+  describe: Put a student in a car on a trip's carpool, move them to another car, or take them out, for one day or every day, there or home. Works through the 72-hour lock. Always asks first.
+  say: ["put Mathias in Mr. Pina's car every day", "move Joaquin to the Garcia car Friday", "seat Riley with the Tran family going home Saturday", "take Sam out of his car Sunday", "Mathias rides with Pina both ways all weekend"]
+  kind: function
+  function: hub_staff_call
+  args:
+    student: {type: string, describe: "The student (a name)", required: true, resolve: member}
+    car: {type: string, describe: "The car, by its driver's name (such as Pina or the Garcia family); none to take the student out of their car", required: true}
+    day: {type: string, describe: "A date like 2026-10-30, a weekday like Friday, or all for every day of the trip", required: true}
+    run: {type: string, describe: "there (to the venue), home, or both (default)", enum: [there, home, both]}
+    trip: {type: string, describe: "The trip (part of its title); the next one when not said"}
+    override_reason: {type: string, describe: "Only when he says to override the one-student rule for this car, and why"}
+
+absences_waiting:
+  describe: The absence requests waiting for a decision, oldest first - who, which event, the reason and note, when it was filed, and the id to approve or deny it.
+  say: ["any absences waiting", "who asked to miss a meeting", "show the absence requests", "what absences do I need to approve", "did Riley ask to miss Saturday"]
+  kind: read
+  args:
+    member: {type: string, describe: "Only this member's requests (a name)", resolve: member}
+    event: {type: string, describe: "Only requests for this event (part of its title, or its date YYYY-MM-DD)"}
+
+decide_absences:
+  describe: Approve or deny one or many waiting absence requests in one go, with an optional note to each student. Asks once for all of them, then tells each student.
+  say: ["approve the absences", "approve all of those", "deny Riley's absence request", "approve the three for Saturday's meeting", "approve them and tell them feel better"]
+  kind: function
+  function: decide_absence
+  args:
+    requests: {type: array, items: string, describe: "The request ids from absences_waiting", required: true}
+    approve: {type: boolean, describe: "true to approve, false to deny", required: true}
+    note: {type: string, describe: "A note each student sees with the decision, if he gave one"}

@@ -1,12 +1,15 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
-import MemberSkillsPanel from './MemberSkillsPanel'
+import { writeVia } from './writeVia'
+import { Link } from 'react-router-dom'
 import NotificationsPanel from './NotificationsPanel'
 import { RoleBadge, ROLE_ORDER } from './roles'
 import { displayName } from './names'
 import { SUBTEAMS } from './subteams'
 import { DISCORD_INVITE } from './discord'
 import './ProfilePage.css'
+import ThemeSwitch from './ThemeSwitch'
+import AccountTransfer from './AccountTransfer'
 
 // Matches the application form's sizes (XS through 3XL) so a size picked there
 // still renders here instead of showing blank.
@@ -44,7 +47,8 @@ export default function ProfilePage({ session, hasRole = () => false }) {
       const metaAvatar = session.user.user_metadata?.avatar_url
       if (!avatar_url && metaAvatar) {
         avatar_url = metaAvatar
-        await supabase.from('profiles').update({ avatar_url }).eq('id', session.user.id)
+        await writeVia(supabase, 'member_set_avatar', { p_avatar_url: avatar_url },
+          { table: 'profiles', op: 'update', values: { avatar_url }, eq: { id: session.user.id } })
       }
 
       const p = { ...data, avatar_url }
@@ -105,17 +109,18 @@ export default function ProfilePage({ session, hasRole = () => false }) {
     setSaving(true)
     setError('')
     setSaved(false)
-    const { error } = await supabase
-      .from('profiles')
-      .update({
-        nickname:   form.nickname   || null,
-        bio:        form.bio        || null,
-        shirt_size:  form.shirt_size || null,
-        subteams:    form.subteams,
-        disciplines: form.disciplines,
-        grad_year:   form.grad_year !== '' ? Number(form.grad_year) : null,
-      })
-      .eq('id', session.user.id)
+    const patch = {
+      nickname:   form.nickname   || null,
+      bio:        form.bio        || null,
+      shirt_size:  form.shirt_size || null,
+      subteams:    form.subteams,
+      disciplines: form.disciplines,
+      grad_year:   form.grad_year !== '' ? Number(form.grad_year) : null,
+    }
+    const { error } = await writeVia(supabase, 'member_save_profile', {
+      p_nickname: patch.nickname, p_bio: patch.bio, p_shirt_size: patch.shirt_size,
+      p_subteams: patch.subteams, p_disciplines: patch.disciplines, p_grad_year: patch.grad_year,
+    }, { table: 'profiles', op: 'update', values: patch, eq: { id: session.user.id } })
     setSaving(false)
     if (error) { setError(error.message); return }
     setSaved(true)
@@ -173,6 +178,17 @@ export default function ProfilePage({ session, hasRole = () => false }) {
             </div>
           </div>
 
+          {/* Moved here from the account menu (ledger 0017, decision 49): the
+              personal records a member opens now and then. Their addresses are
+              unchanged; Home lists any that need doing. */}
+          <nav className="profile-quick" aria-label="Your records">
+            {!(hasRole('parent') && !['mentor', 'lead', 'admin'].some(hasRole)) && <Link to="/survey" className="profile-quick-link"><b>Weekly survey</b><span>A short check-in about your week</span></Link>}
+            <Link to="/driver-docs" className="profile-quick-link"><b>Driver documents</b><span>License and insurance, for drivers</span></Link>
+            {(hasRole('parent') && !['mentor', 'lead', 'admin'].some(hasRole)) && <Link to="/emergency-info" className="profile-quick-link"><b>Emergency information</b><span>Contacts, conditions, allergies</span></Link>}
+            {!(hasRole('parent') && !['mentor', 'lead', 'admin'].some(hasRole)) && <Link to="/standing" className="profile-quick-link"><b>Checklist and standing</b><span>Your first-weeks checklist and record</span></Link>}
+          </nav>
+
+          <AccountTransfer session={session} />
           <form onSubmit={handleSave} className="profile-form">
 
             {/* ── Basics ── */}
@@ -201,7 +217,7 @@ export default function ProfilePage({ session, hasRole = () => false }) {
                     onChange={field('shirt_size')}
                     className="profile-select"
                   >
-                    <option value="">— Select —</option>
+                    <option value="">Choose a size</option>
                     {SHIRT_SIZES.map(s => <option key={s} value={s}>{s}</option>)}
                   </select>
                 </div>
@@ -308,6 +324,13 @@ export default function ProfilePage({ session, hasRole = () => false }) {
 
         </div>
 
+        <div className="profile-preferences">
+        <p className="profile-section-heading">Appearance</p>
+        <div className="profile-card profile-theme-card">
+          <p className="profile-cal-intro">Light, Dark, or match this device. Saved on this device only.</p>
+          <ThemeSwitch />
+        </div>
+
         <p className="profile-section-heading">Team Discord</p>
         <div className="profile-card profile-discord-card">
           <p className="profile-cal-intro">
@@ -324,7 +347,7 @@ export default function ProfilePage({ session, hasRole = () => false }) {
             <div className="profile-card profile-cal-card">
               <p className="profile-cal-intro">
                 Subscribe to keep the team schedule in sync. Pick your calendar below,
-                or copy the link into any app. This link is private to you — don't share it.
+                or copy the link into any app. This link is private to you. Keep it to yourself.
               </p>
 
               <div className="profile-cal-scope">
@@ -366,13 +389,15 @@ export default function ProfilePage({ session, hasRole = () => false }) {
 
         <NotificationsPanel session={session} />
 
-        <p className="profile-section-heading">Skills</p>
-        <MemberSkillsPanel
-          memberId={session.user.id}
-          currentUserId={session.user.id}
-          canEdit={true}
-          canCertify={false}
-        />
+        {/* The old skills panel was retired with the old skills system
+            (decision 27). Certifications are the official IDEA ones. */}
+        <p className="profile-section-heading">Certifications</p>
+        <p className="profile-cert-note">
+          Your certifications are the official IDEA certifications, earned at{' '}
+          <a href="https://ideabosco.com/certifications" target="_blank" rel="noopener noreferrer">ideabosco.com/certifications</a>.
+          See yours on <Link to="/certifications">Certifications</Link>.
+        </p>
+        </div>
 
       </div>
     </div>

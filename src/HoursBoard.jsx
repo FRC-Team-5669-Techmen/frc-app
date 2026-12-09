@@ -1,4 +1,6 @@
+import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react'
+import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
 import { fmtHours, buildBreakdown, sumBreakdown, sessionsFromEvents, fmtLocation, laDateKey, CATEGORIES, DEFAULT_CATEGORY, categoryLabel, loggedTypeToCategory, emptyBreakdown } from './hoursUtils'
 import { currentStatus } from './attendanceState'
@@ -61,8 +63,8 @@ const csvTime = d => d.toLocaleString(undefined, { timeZone: 'America/Los_Angele
 // members pass the API's 1000-row cap inside a season, and an unranged read
 // ordered oldest-first loses the NEWEST rows, so this week would go missing. A
 // failed page fails the whole read rather than handing back a short one.
-const readEvents = () => fetchAllRows(() => supabase.from('attendance_events')
-  .select('id, user_id, type, event_time, location, category, manual_entry').order('event_time').order('id'))
+const readEvents = () => withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events')
+  .select("id, user_id, type, event_time, location, category, manual_entry" + pauseFields).order('event_time').order('id')))
 const readReviews = () => fetchAllRows(() => supabase.from('session_reviews')
   .select('id, user_id, checkout_id').in('status', ['pending', 'voided']).order('id'))
 
@@ -768,7 +770,7 @@ function GoalEditor({ target, season, current, onClose, onDone }) {
 
   return (
     <div className="board-detail-backdrop" onClick={onClose}>
-      <div className="board-adjust" onClick={e => e.stopPropagation()}>
+      <DialogPanel className="board-adjust" onClose={onClose} canClose={false}>
         <div className="board-detail-head">
           <h2 className="board-detail-title">{isTeam ? 'Team default goal' : `Goal — ${target.name}`}</h2>
           <button className="board-detail-close" onClick={onClose} aria-label="Close">×</button>
@@ -803,7 +805,7 @@ function GoalEditor({ target, season, current, onClose, onDone }) {
           <button className="board-adjust-cancel" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="board-adjust-save" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save goal'}</button>
         </div>
-      </div>
+      </DialogPanel>
     </div>
   )
 }
@@ -873,7 +875,7 @@ function AdjustPanel({ adjust, onClose, onDone }) {
 
   return (
     <div className="board-detail-backdrop" onClick={onClose}>
-      <div className="board-adjust" onClick={e => e.stopPropagation()}>
+      <DialogPanel className="board-adjust" onClose={onClose} canClose={false}>
         <div className="board-detail-head">
           <h2 className="board-detail-title">{title}</h2>
           <button className="board-detail-close" onClick={onClose} aria-label="Close">×</button>
@@ -919,7 +921,7 @@ function AdjustPanel({ adjust, onClose, onDone }) {
             {busy ? 'Working…' : (mode === 'add' ? 'Add session' : mode === 'edit' ? 'Save changes' : 'Void session')}
           </button>
         </div>
-      </div>
+      </DialogPanel>
     </div>
   )
 }

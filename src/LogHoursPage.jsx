@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
+import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
+import { writeVia } from './writeVia'
 import { CATEGORIES, DEFAULT_CATEGORY, categoryLabel, categoryColor } from './categories'
-import { laDateKey } from './hoursUtils'
+import { laDateKey, validLoggedHours } from './hoursUtils'
 import './LogHoursPage.css'
 
 // Manual off-site entry has no NFC tag to derive the category from, so the user
@@ -63,22 +65,21 @@ export default function LogHoursPage({ session }) {
     const hrs = parseFloat(form.hours)
     if (!form.date) { setFormError('Date is required.'); return }
     if (form.date > today()) { setFormError('Date cannot be in the future.'); return }
-    if (!hrs || hrs <= 0 || hrs > 24) { setFormError('Enter a valid number of hours (0.25 – 24).'); return }
+    if (!validLoggedHours(hrs)) { setFormError('Enter a valid number of hours, 0.25 to 24.'); return }
     if (!form.type) { setFormError('Select a type.'); return }
 
     setSubmitting(true)
-    const { data, error } = await supabase
-      .from('logged_hours')
-      .insert({
+    const description = form.description.trim() || null
+    const { data, error } = await writeVia(supabase, 'log_hours_submit',
+      { p_date: form.date, p_hours: hrs, p_type: form.type, p_description: description },
+      { table: 'logged_hours', op: 'insert', select: '*', single: true, values: {
         member_id:   session.user.id,
         date:        form.date,
         hours:       hrs,
         type:        form.type,
-        description: form.description.trim() || null,
+        description,
         status:      'pending',
-      })
-      .select()
-      .single()
+      } })
     setSubmitting(false)
 
     if (error) { setFormError(error.message); return }
@@ -88,7 +89,7 @@ export default function LogHoursPage({ session }) {
 
   async function handleDelete(id) {
     setDeleting(d => ({ ...d, [id]: true }))
-    const { error } = await supabase.from('logged_hours').delete().eq('id', id)
+    const { error } = await writeVia(supabase, 'log_hours_delete', { p_entry: id }, { table: 'logged_hours', op: 'delete', eq: { id } })
     setDeleting(d => { const n = { ...d }; delete n[id]; return n })
     if (!error) setEntries(prev => prev.filter(e => e.id !== id))
   }
@@ -124,6 +125,7 @@ export default function LogHoursPage({ session }) {
         )}
 
         {/* ── Submission form ── */}
+        <section className="lh-compose" aria-label="Log hours">
         <p className="lh-section-heading">Log hours</p>
         <div className="lh-form-card">
           <form onSubmit={handleSubmit} className="lh-form">
@@ -194,14 +196,17 @@ export default function LogHoursPage({ session }) {
           </form>
         </div>
 
+        </section>
+
+        <section className="lh-history" aria-label="My entries">
         {/* ── Entry list ── */}
         {entries === null && (
           <div className="lh-loading"><div className="lh-spinner" /></div>
         )}
 
+        {entries !== null && <p className="lh-section-heading">My entries</p>}
         {entries !== null && entries.length > 0 && (
           <>
-            <p className="lh-section-heading">My entries</p>
             <div className="lh-list-wrap">
               {entries.map(entry => (
                 <div key={entry.id} className="lh-entry">
@@ -247,8 +252,9 @@ export default function LogHoursPage({ session }) {
         )}
 
         {entries !== null && entries.length === 0 && (
-          <p className="lh-empty">No entries yet. Log your first hours above.</p>
+          <p className="lh-empty">No entries yet. Hours you log show up here.</p>
         )}
+        </section>
 
       </div>
 
@@ -277,7 +283,7 @@ function CorrectionModal({ entry, onClose, onSubmitted }) {
   async function submit() {
     if (!reason.trim()) { setErr('Please describe what is wrong.'); return }
     const hrs = parseFloat(hours)
-    if (!hrs || hrs <= 0 || hrs > 24) { setErr('Enter valid hours (0.25 – 24).'); return }
+    if (!validLoggedHours(hrs)) { setErr('Enter valid hours, 0.25 to 24.'); return }
     if (date > today()) { setErr('Date cannot be in the future.'); return }
     setBusy(true); setErr('')
     const { error } = await supabase.rpc('request_logged_hours_correction', {
@@ -294,7 +300,7 @@ function CorrectionModal({ entry, onClose, onSubmitted }) {
 
   return (
     <div className="lh-modal-backdrop" onClick={onClose}>
-      <div className="lh-modal" onClick={e => e.stopPropagation()}>
+      <DialogPanel className="lh-modal" onClose={onClose}>
         <div className="lh-modal-head">
           <h2 className="lh-modal-title">Request correction</h2>
           <button className="lh-modal-close" onClick={onClose} aria-label="Close">×</button>
@@ -349,7 +355,7 @@ function CorrectionModal({ entry, onClose, onSubmitted }) {
             {busy ? 'Sending…' : 'Submit request'}
           </button>
         </div>
-      </div>
+      </DialogPanel>
     </div>
   )
 }

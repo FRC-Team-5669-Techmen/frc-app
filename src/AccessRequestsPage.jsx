@@ -2,7 +2,10 @@ import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
 import { RoleBadge } from './roles'
 import { displayName } from './names'
+import { Link } from 'react-router-dom'
+import { isSchemaMissing } from './schemaMissing'
 import './AccessRequestsPage.css'
+import './RosterAccounts.css'
 
 const ROLES = ['student', 'mentor', 'parent']
 
@@ -20,7 +23,7 @@ export default function AccessRequestsPage({ hasRole }) {
   const isStaff = hasRole('mentor') || hasRole('lead') || hasRole('admin')
   const [requests, setRequests] = useState(null)
   const [linkReqs, setLinkReqs] = useState([])   // pending parent→student link requests
-  const [certReqs, setCertReqs] = useState([])   // pending skill-cert requests
+  const [classifications, setClassifications] = useState([])
   const [roleSel, setRoleSel]   = useState({})
   const [busy, setBusy]         = useState({})
   const [error, setError]       = useState('')
@@ -38,7 +41,9 @@ export default function AccessRequestsPage({ hasRole }) {
       .eq('status', 'pending')
       .order('created_at', { ascending: true })
     if (err) { setError(err.message); setRequests([]); return }
-    setError('')
+    const c = await supabase.rpc('staff_access_classifications')
+    if (c.error && !isSchemaMissing(c.error)) setError('Could not load account classifications.')
+    else { setError(''); setClassifications(c.data ?? []) }
     setRequests(data ?? [])
     setRoleSel(Object.fromEntries((data ?? []).map(r => [r.id, r.requested_role || 'student'])))
   }, [])
@@ -53,39 +58,9 @@ export default function AccessRequestsPage({ hasRole }) {
     setLinkReqs(data ?? [])
   }, [])
 
-  const loadCertReqs = useCallback(async () => {
-    const { data, error: err } = await supabase
-      .from('cert_requests')
-      .select('id, note, created_at, member:member_id(full_name, nickname), skill:skill_id(name)')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true })
-    if (err) { setError(err.message); setCertReqs([]); return }
-    setCertReqs(data ?? [])
-  }, [])
-
-  useEffect(() => { if (isStaff) { load(); loadLinkReqs(); loadCertReqs() } }, [isStaff, load, loadLinkReqs, loadCertReqs])
-
-  async function approveCert(r) {
-    setBusy(b => ({ ...b, [r.id]: true }))
-    const { error: err } = await supabase.rpc('approve_cert_request', { p_request: r.id })
-    if (err) {
-      setError(err.message)
-      setBusy(b => { const n = { ...b }; delete n[r.id]; return n })
-      return
-    }
-    setCertReqs(rs => rs.filter(x => x.id !== r.id))
-  }
-
-  async function denyCert(r) {
-    setBusy(b => ({ ...b, [r.id]: true }))
-    const { error: err } = await supabase.rpc('deny_cert_request', { p_request: r.id })
-    if (err) {
-      setError(err.message)
-      setBusy(b => { const n = { ...b }; delete n[r.id]; return n })
-      return
-    }
-    setCertReqs(rs => rs.filter(x => x.id !== r.id))
-  }
+  // Cert requests were retired with the old skills system (decision 27):
+  // certifications are awarded only in IDEA Classroom. cert_requests keeps its rows.
+  useEffect(() => { if (isStaff) { load(); loadLinkReqs() } }, [isStaff, load, loadLinkReqs])
 
   async function approveLink(r) {
     setBusy(b => ({ ...b, [r.id]: true }))
@@ -118,7 +93,7 @@ export default function AccessRequestsPage({ hasRole }) {
       setBusy(b => { const n = { ...b }; delete n[r.id]; return n })
       return
     }
-    // Courtesy email — best-effort, never blocks approval.
+    // Courtesy email. best-effort, never blocks approval.
     supabase.functions.invoke('send-approval-email', {
       body: { email: r.email, full_name: r.full_name },
     }).catch(() => {})
@@ -151,9 +126,9 @@ export default function AccessRequestsPage({ hasRole }) {
       return
     }
     if (data?.invited) {
-      setInvMsg({ ok: true, text: `Invite sent to ${email} — they're approved as ${data.role}.` })
+      setInvMsg({ ok: true, text: `Invite sent to ${email}. they're approved as ${data.role}.` })
     } else if (data?.alreadyRegistered) {
-      setInvMsg({ ok: true, text: `${email} already has an account — approved as ${data.role}. They can just sign in.` })
+      setInvMsg({ ok: true, text: `${email} already has an account. approved as ${data.role}. They can just sign in.` })
     } else {
       setInvMsg({ ok: true, text: `${email} approved as ${data?.role || invRole}.` })
     }
@@ -182,13 +157,15 @@ export default function AccessRequestsPage({ hasRole }) {
 
         {error && <p className="ar-error" onClick={() => setError('')}>{error}</p>}
 
+        {hasRole('admin') && <p className="ra-links"><Link to="/accounts">Account classification review and transfer approvals</Link></p>}
         <section className="ar-invite">
           <h2 className="ar-invite-title">Invite someone</h2>
-          <p className="ar-invite-sub">Whitelists the email and sends a one-tap sign-in link — no request needed.</p>
+          <p className="ar-invite-sub">Whitelists the email and sends a one-tap sign-in link. no request needed.</p>
           <form className="ar-invite-form" onSubmit={invite}>
             <input
               className="ar-invite-email"
               type="email"
+              aria-label="Email to invite"
               placeholder="parent@example.com"
               value={invEmail}
               onChange={e => setInvEmail(e.target.value)}
@@ -229,6 +206,7 @@ export default function AccessRequestsPage({ hasRole }) {
                       {displayName(r.parent)} <span className="ar-link-arrow">→</span> {displayName(r.student)}
                     </span>
                     {r.note && <p className="ar-note">{r.note}</p>}
+                  {classifications.filter(c => c.request_id === r.id).map(c => <p className="ar-note" key={c.request_id}>Classification: {c.classification || 'Existing roles retained'}. {c.reason}</p>)}
                     <div className="ar-meta hud-tnum">
                       <span className="ar-req-role">PARENT // STUDENT</span>
                       <span className="ar-when">{fmtWhen(r.created_at)}</span>
@@ -246,39 +224,7 @@ export default function AccessRequestsPage({ hasRole }) {
           )}
         </section>
 
-        <section className="ar-linkreqs">
-          <h2 className="ar-invite-title">
-            Cert requests
-            <span className="ar-count hud-tnum">{certReqs.length} PENDING</span>
-          </h2>
-          {certReqs.length === 0 ? (
-            <p className="ar-empty">No pending cert requests.</p>
-          ) : (
-            <ul className="ar-list">
-              {certReqs.map(r => (
-                <li key={r.id} className="ar-card">
-                  <div className="ar-card-main">
-                    <span className="ar-name">
-                      {displayName(r.member)} <span className="ar-link-arrow">→</span> {r.skill?.name || 'skill'}
-                    </span>
-                    {r.note && <p className="ar-note">{r.note}</p>}
-                    <div className="ar-meta hud-tnum">
-                      <span className="ar-req-role">MEMBER // CERT</span>
-                      <span className="ar-when">{fmtWhen(r.created_at)}</span>
-                    </div>
-                  </div>
-                  <div className="ar-actions">
-                    <div className="ar-btns">
-                      <button className="ar-approve" disabled={!!busy[r.id]} onClick={() => approveCert(r)}>Approve</button>
-                      <button className="ar-deny" disabled={!!busy[r.id]} onClick={() => denyCert(r)}>Deny</button>
-                    </div>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
+        <section className="ar-access" aria-label="Access requests">
         {requests.length === 0 ? (
           <p className="ar-empty">No pending requests.</p>
         ) : (
@@ -286,12 +232,13 @@ export default function AccessRequestsPage({ hasRole }) {
             {requests.map(r => (
               <li key={r.id} className="ar-card">
                 <div className="ar-card-main">
-                  <span className="ar-name">{r.full_name || '—'}</span>
+                  <span className="ar-name">{r.full_name || 'Not provided'}</span>
                   <span className="ar-email">{r.email}</span>
                   {r.note && <p className="ar-note">{r.note}</p>}
+                  {classifications.filter(c => c.request_id === r.id).map(c => <p className="ar-note" key={c.request_id}>Classification: {c.classification || 'Existing roles retained'}. {c.reason}</p>)}
                   <div className="ar-meta hud-tnum">
                     <span className="ar-req-role">WANTS</span>
-                    {r.requested_role ? <RoleBadge role={r.requested_role} /> : <span className="ar-req-role">—</span>}
+                    {r.requested_role ? <RoleBadge role={r.requested_role} /> : <span className="ar-req-role">Not provided</span>}
                     <span className="ar-when">{fmtWhen(r.created_at)}</span>
                   </div>
                 </div>
@@ -317,6 +264,7 @@ export default function AccessRequestsPage({ hasRole }) {
             ))}
           </ul>
         )}
+        </section>
       </div>
     </div>
   )

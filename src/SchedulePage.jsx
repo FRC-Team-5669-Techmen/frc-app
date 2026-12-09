@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
+import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
+import { writeVia } from './writeVia'
 import { fmtTime, fmtDay, SHOP_OPEN_KINDS } from './shopStatus'
 import { displayName } from './names'
+import { eventDayKeys, isMultiDay } from './eventDays'
 import {
   rolesFrom, canCreateEvents, canEditEvent, canSetMandatory, editableSeriesEvents,
   silentlyRefused, eventWriteMessage, loadMyCapabilities,
@@ -27,6 +30,10 @@ function toLocalInput(iso) {
   if (!iso) return ''
   const d = new Date(iso)
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+}
+// Short date for a multi-day event's time cell (Oct 30).
+function fmtShort(iso) {
+  return new Date(iso).toLocaleDateString('en-US', { timeZone: 'America/Los_Angeles', month: 'short', day: 'numeric' })
 }
 // LA calendar day key, for grouping.
 function dayKey(iso) {
@@ -60,6 +67,8 @@ function fmtMonth(key) {
 
 export default function SchedulePage({ session, hasRole }) {
   const isStaff = hasRole('mentor') || hasRole('lead') || hasRole('admin')
+  // Announcing on Discord is admin only (decision 35).
+  const isAdmin = hasRole('admin')
   // Calendar permissions (supabase/migrations/0004_member_permissions.sql):
   // staff by role, or a member an admin granted 'events.create' on the roster.
   // The lookup failing -- including 0004 not applied yet -- means no grant,
@@ -122,13 +131,15 @@ export default function SchedulePage({ session, hasRole }) {
       item: 'item' in patch ? (patch.item || null) : (mine?.item ?? null),
       updated_at: new Date().toISOString(),
     }
-    const { error: err } = await supabase.from('event_signups').upsert(row, { onConflict: 'event_id,member_id' })
+    const { error: err } = await writeVia(supabase, 'event_rsvp', { p_event: ev.id, p_response: row.response, p_item: row.item },
+      { table: 'event_signups', op: 'upsert', values: row, options: { onConflict: 'event_id,member_id' } })
     if (err) { setError(err.message); return }
     load()
   }
 
   async function clearSignup(ev) {
-    const { error: err } = await supabase.from('event_signups').delete().match({ event_id: ev.id, member_id: myId })
+    const { error: err } = await writeVia(supabase, 'event_clear_response', { p_event: ev.id },
+      { table: 'event_signups', op: 'delete', match: { event_id: ev.id, member_id: myId } })
     if (err) { setError(err.message); return }
     load()
   }
@@ -199,7 +210,8 @@ export default function SchedulePage({ session, hasRole }) {
         for (const r of rows) r.series_id = seriesId
       }
 
-      const { error: bulkErr } = await supabase.from('events').insert(rows)
+      const { error: bulkErr } = await writeVia(supabase, 'schedule_create_events', { p_events: rows },
+        { table: 'events', op: 'insert', values: rows })
       setSaving(false)
       if (bulkErr) { setError(eventWriteMessage(bulkErr)); return }
       setEditing(null); load()
@@ -221,29 +233,47 @@ export default function SchedulePage({ session, hasRole }) {
       // Staff: the whole series. A permission holder: only the rows they added,
       // which is all RLS would change anyway.
       const sibs = editableSeriesEvents(events, editingEvent.series_id, session.user, roles, caps)
-      const results = await Promise.all(sibs.map(sib => {
+      const times = sibs.map(sib => {
         const s = new Date(sib.starts_at)
         s.setHours(start.getHours(), start.getMinutes(), 0, 0)
         const e2 = new Date(s.getTime() + durationMs)
-        const q = supabase.from('events').update({ ...fields, starts_at: s.toISOString(), ends_at: e2.toISOString() }).eq('id', sib.id)
-        return isStaff ? q : q.select('id')
-      }))
+        return { id: sib.id, starts_at: s.toISOString(), ends_at: e2.toISOString() }
+      })
+      // schedule_update_series (0019) answers the ids it changed. Before it is
+      // pasted, the page's own updates run, one per event, as before.
+      const res = await writeVia(supabase, 'schedule_update_series', {
+        p_title: fields.title, p_kind: fields.kind, p_location: fields.location, p_notes: fields.notes,
+        p_rsvp_enabled: fields.rsvp_enabled, p_capacity: fields.capacity, p_mandatory: fields.mandatory, p_times: times,
+      }, {
+        steps: times.map(t => ({ table: 'events', op: 'update', values: { ...fields, starts_at: t.starts_at, ends_at: t.ends_at },
+          eq: { id: t.id }, select: isStaff ? undefined : 'id', keepGoing: true })),
+        result: (ctx) => ctx.results.flatMap(r => (Array.isArray(r?.data) ? r.data : [])),
+      })
       setSaving(false)
-      const failed = results.find(r => r.error)
-      if (failed) { setError(eventWriteMessage(failed.error)); return }
+      if (res.error) { setError(eventWriteMessage(res.error)); return }
+      // A permission holder only: an event the server did not change was refused.
       // Set AFTER the reload: a successful load() clears the banner.
-      if (results.some(silentlyRefused)) { setEditing(null); await load(); setError(REFUSED_MSG); return }
+      const changed = new Set((Array.isArray(res.data) ? res.data : []).map(r => r.id))
+      if (!isStaff && times.some(t => !changed.has(t.id))) { setEditing(null); await load(); setError(REFUSED_MSG); return }
       setEditing(null); load()
       return
     }
 
-    const upd = () => {
-      const q = supabase.from('events').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', editing)
-      return isStaff ? q : q.select('id')
-    }
+    // Staff never read the changed ids back, so their answer carries none
+    // (silentlyRefused reads an empty list as a refusal).
+    const staffShape = (r) => (isStaff ? { ...r, data: null } : r)
     const res = editing === 'new'
-      ? await supabase.from('events').insert({ ...payload, created_by: session.user.id })
-      : await upd()
+      ? await writeVia(supabase, 'schedule_create_event', {
+        p_title: payload.title, p_kind: payload.kind, p_starts_at: payload.starts_at, p_ends_at: payload.ends_at,
+        p_location: payload.location, p_notes: payload.notes, p_rsvp_enabled: payload.rsvp_enabled,
+        p_capacity: payload.capacity, p_mandatory: payload.mandatory,
+      }, { table: 'events', op: 'insert', values: { ...payload, created_by: session.user.id } }).then(r => ({ ...r, data: null }))
+      : staffShape(await writeVia(supabase, 'schedule_update_event', {
+        p_event: editing, p_title: payload.title, p_kind: payload.kind, p_starts_at: payload.starts_at, p_ends_at: payload.ends_at,
+        p_location: payload.location, p_notes: payload.notes, p_rsvp_enabled: payload.rsvp_enabled,
+        p_capacity: payload.capacity, p_mandatory: payload.mandatory,
+      }, { table: 'events', op: 'update', values: { ...payload, updated_at: new Date().toISOString() }, eq: { id: editing },
+        select: isStaff ? undefined : 'id' }))
     setSaving(false)
     if (res.error) { setError(eventWriteMessage(res.error)); return }
     if (silentlyRefused(res)) { setEditing(null); await load(); setError(REFUSED_MSG); return }
@@ -253,10 +283,14 @@ export default function SchedulePage({ session, hasRole }) {
   // Standalone events confirm-then-delete; series events get a one-vs-series choice.
   function remove(ev) { setConfirmDel(ev) }
   async function doDelete(ev, scope) {
-    const q = scope === 'series'
-      ? supabase.from('events').delete().eq('series_id', ev.series_id)
-      : supabase.from('events').delete().eq('id', ev.id)
-    const res = await (isStaff ? q : q.select('id'))
+    const sel = isStaff ? undefined : 'id'
+    const raw = scope === 'series'
+      ? await writeVia(supabase, 'schedule_delete_series', { p_series: ev.series_id },
+        { table: 'events', op: 'delete', eq: { series_id: ev.series_id }, select: sel })
+      : await writeVia(supabase, 'schedule_delete_event', { p_event: ev.id },
+        { table: 'events', op: 'delete', eq: { id: ev.id }, select: sel })
+    // Staff never read the removed ids back (silentlyRefused reads an empty list as a refusal).
+    const res = isStaff ? { ...raw, data: null } : raw
     setConfirmDel(null)
     if (res.error) { setError(eventWriteMessage(res.error)); return }
     await load()
@@ -281,12 +315,14 @@ export default function SchedulePage({ session, hasRole }) {
   function buildGroups(list) {
     const gs = []
     for (const ev of list) {
-      const key = dayKey(ev.starts_at)
-      let grp = gs.find(g => g.key === key)
-      if (!grp) { grp = { key, label: fmtDay(ev.starts_at), items: [] }; gs.push(grp) }
-      grp.items.push(ev)
+      // A multi-day event (a competition) is listed under every day it covers.
+      for (const key of eventDayKeys(ev)) {
+        let grp = gs.find(g => g.key === key)
+        if (!grp) { grp = { key, label: fmtDay(key + 'T19:00:00Z'), items: [] }; gs.push(grp) }
+        grp.items.push(ev)
+      }
     }
-    return gs
+    return gs.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
   }
 
   // One event row — reused by the agenda and the month day panel
@@ -304,7 +340,9 @@ export default function SchedulePage({ session, hasRole }) {
       <li key={ev.id} className="sch-event">
         <div className="sch-event-row">
           <div className="sch-event-time hud-mono">
-            {fmtTime(ev.starts_at)}<span className="sch-event-dash">–</span>{fmtTime(ev.ends_at)}
+            {isMultiDay(ev)
+              ? <>{fmtShort(ev.starts_at)} {fmtTime(ev.starts_at)}<span className="sch-event-dash">–</span>{fmtShort(ev.ends_at)} {fmtTime(ev.ends_at)}</>
+              : <>{fmtTime(ev.starts_at)}<span className="sch-event-dash">–</span>{fmtTime(ev.ends_at)}</>}
           </div>
           <div className="sch-event-main">
             <div className="sch-event-head">
@@ -325,10 +363,11 @@ export default function SchedulePage({ session, hasRole }) {
               </button>
             )}
           </div>
-          {canEdit(ev) && (
+          {(canEdit(ev) || isAdmin) && (
             <div className="sch-event-actions">
-              <button className="sch-edit" onClick={() => openEdit(ev)}>Edit</button>
-              <button className="sch-del" onClick={() => remove(ev)}>Delete</button>
+              {canEdit(ev) && <button className="sch-edit" onClick={() => openEdit(ev)}>Edit</button>}
+              {canEdit(ev) && <button className="sch-del" onClick={() => remove(ev)}>Delete</button>}
+              {isAdmin && <Link className="sch-edit sch-announce" to={`/announce?event=${ev.id}`} data-testid="sch-announce">Announce</Link>}
             </div>
           )}
         </div>
@@ -397,7 +436,7 @@ export default function SchedulePage({ session, hasRole }) {
 
   // ── Month grid (LA calendar days) ──
   const evByDay = {}
-  for (const ev of events) { if (passMine(ev)) (evByDay[dayKey(ev.starts_at)] ||= []).push(ev) }
+  for (const ev of events) { if (passMine(ev)) for (const k of eventDayKeys(ev)) (evByDay[k] ||= []).push(ev) }
   const [mY, mM] = monthAnchor.split('-').map(Number)
   const firstWeekday = keyToUTC(monthAnchor).getUTCDay()
   const daysInMonth = new Date(Date.UTC(mY, mM, 0)).getUTCDate()
@@ -435,7 +474,7 @@ export default function SchedulePage({ session, hasRole }) {
       <div className="sch-body">
         <header className="sch-head">
           <h1 className="sch-title">Schedule</h1>
-          <div className="sch-viewtabs" role="tablist">
+          <div className="sch-viewtabs" role="tablist" data-tour="schedule-view">
             {VIEWS.map(([v, label]) => (
               <button key={v} type="button" role="tab" aria-selected={view === v}
                 className={`sch-viewtab${view === v ? ' on' : ''}`} onClick={() => setView(v)}>{label}</button>
@@ -445,6 +484,14 @@ export default function SchedulePage({ session, hasRole }) {
             <button className="sch-new-btn" onClick={openNew}>+ New event</button>
           )}
         </header>
+        {/* Trips and rosters for every member (ledger 0017): they left the
+            account menu, and a competition is something on the schedule. */}
+        {!(hasRole('parent') && !['mentor', 'lead', 'admin'].some(hasRole)) && (
+          <nav className="sch-jump" aria-label="Events">
+            <Link to="/trips" className="sch-jump-link">Trips <span>carpool and food</span></Link>
+            <Link to="/rosters" className="sch-jump-link">Event rosters <span>who goes, in what role</span></Link>
+          </nav>
+        )}
 
         {error && <p className="sch-error" onClick={() => setError('')}>{error}</p>}
 
@@ -636,6 +683,7 @@ export default function SchedulePage({ session, hasRole }) {
 
         {view === 'month' && (
           <div className="sch-month">
+            <div className="sch-calendar">
             <div className="sch-cal-nav">
               <button className="sch-nav-btn" onClick={() => setMonthAnchor(a => addMonths(a, -1))} aria-label="Previous month">‹</button>
               <span className="sch-cal-label">{fmtMonth(monthAnchor)}</span>
@@ -669,6 +717,8 @@ export default function SchedulePage({ session, hasRole }) {
                 </button>
               ))}
             </div>
+            </div>
+            <div className="sch-day-detail">
             {selectedDay && (() => {
               const dayEvents = evByDay[selectedDay] ?? []
               const dayJobs   = jobDueByDay[selectedDay] ?? []
@@ -693,6 +743,7 @@ export default function SchedulePage({ session, hasRole }) {
                 </>
               )
             })()}
+            </div>
           </div>
         )}
       </div>

@@ -1,4 +1,6 @@
+import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useMemo } from 'react'
+import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
 import { fmtHours, CATEGORIES, categoryLabel, categoryColor, DEFAULT_CATEGORY } from './hoursUtils'
 import { myHoursModel } from './myHoursModel'
@@ -36,7 +38,7 @@ export default function MyHoursPage({ session }) {
       supabase.from('seasons').select('*').order('start_date', { ascending: false }),
       // Paged: an unranged select stops silently at the API's max rows, which
       // would drop the newest check-ins from the list and every total at once.
-      fetchAllRows(() => supabase.from('attendance_events').select('id, type, event_time, category, manual_entry').eq('user_id', uid).order('event_time').order('id')),
+      withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, type, event_time, category, manual_entry" + pauseFields).eq('user_id', uid).order('event_time').order('id'))),
       supabase.from('logged_hours').select('type, hours, date').eq('member_id', uid).eq('status', 'verified'),
       supabase.from('session_reviews').select('checkout_id, status').eq('user_id', uid).in('status', ['pending', 'voided']),
       supabase.from('hour_goals').select('member_id, season_id, target_hours, categories'),
@@ -103,6 +105,8 @@ export default function MyHoursPage({ session }) {
           </div>
         )}
 
+        {/* Two independent stacks at a desk, so a short card never leaves a hole beside a tall one (2026-12-06). On a phone both are display: contents and read top to bottom. */}
+        <div className="mh-col mh-col-a">
         {goalProgress && (
           <div className="mh-card">
             <div className="mh-card-head">
@@ -213,40 +217,44 @@ export default function MyHoursPage({ session }) {
               </div>
             )}
 
-            {/* Recent sessions */}
-            {recent.length > 0 && (
-              <div className="mh-card">
-                <div className="mh-card-head">
-                  <span className="mh-card-title">Recent sessions</span>
-                </div>
-                <ul className="mh-sessions">
-                  {recent.map((s, i) => (
-                    <li key={i} className="mh-session">
-                      <span className="mh-session-date">{fmtSessionDate(s.inTime)}</span>
-                      <span className="mh-session-time hud-mono">{fmtClock(s.inTime)} – {s.open ? 'open' : fmtClock(s.outTime)}</span>
-                      <span className="mh-session-dur">{s.open ? 'in progress' : fmtHours(s.ms / 3600000)}</span>
-                      {s.category !== DEFAULT_CATEGORY && (
-                        <span className="mh-session-flag" style={{ color: categoryColor(s.category) }}>{categoryLabel(s.category)}</span>
-                      )}
-                      {s.manual && <span className="mh-session-flag" style={{ color: 'var(--steel)' }}>manual</span>}
-                      {s.wasCapped && <span className="mh-session-flag" style={{ color: 'var(--gold-dim)' }} title="Capped — exceeded the max session length (likely a missed check-out)">capped</span>}
-                      {s.pending && <span className="mh-session-flag">review</span>}
-                      {s.voided && <span className="mh-session-flag" title="Voided by a mentor — not counted in your totals">not counted</span>}
-                      {s.flagged
-                        ? <span className="mh-session-flag" style={{ color: 'var(--gold)' }}>flagged</span>
-                        : (s.inId || s.outId) && (
-                          <button className="mh-session-flagbtn" onClick={() => setFlagFor(s)} title="Report a problem with this session">flag</button>
-                        )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
           </>
         )}
 
         {cards.length === 0 && (
           <p className="mh-empty">No hours recorded yet.</p>
+        )}
+
+        </div>
+
+        <div className="mh-col mh-col-b">
+        {grandTotal >= 0.01 && allTime && recent.length > 0 && (
+          <div className="mh-card">
+            <div className="mh-card-head">
+              <span className="mh-card-title">Recent sessions</span>
+            </div>
+            <ul className="mh-sessions">
+              {recent.map((s, i) => (
+                <li key={i} className="mh-session">
+                  <span className="mh-session-date">{fmtSessionDate(s.inTime)}</span>
+                  <span className="mh-session-time hud-mono">{fmtClock(s.inTime)} – {s.open ? 'open' : fmtClock(s.outTime)}</span>
+                  <span className="mh-session-dur">{s.open ? 'in progress' : fmtHours(s.ms / 3600000)}</span>
+                  {s.category !== DEFAULT_CATEGORY && (
+                    <span className="mh-session-flag" style={{ color: categoryColor(s.category) }}>{categoryLabel(s.category)}</span>
+                  )}
+                  {s.manual && <span className="mh-session-flag" style={{ color: 'var(--steel)' }}>manual</span>}
+                  {s.pausedMs > 0 && <span className="mh-session-flag">{fmtHours(s.pausedMs / 3600000)} paused, excluded</span>}
+                  {s.wasCapped && <span className="mh-session-flag" style={{ color: 'var(--gold-dim)' }} title="Capped: over the longest session allowed (likely a missed check-out)">capped</span>}
+                  {s.pending && <span className="mh-session-flag">review</span>}
+                  {s.voided && <span className="mh-session-flag" title="Voided by a mentor, not counted in your totals">not counted</span>}
+                  {s.flagged
+                    ? <span className="mh-session-flag" style={{ color: 'var(--gold)' }}>flagged</span>
+                    : (s.inId || s.outId) && (
+                      <button className="mh-session-flagbtn" onClick={() => setFlagFor(s)} title="Report a problem with this session">flag</button>
+                    )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
 
         {cards.length > 0 && (
@@ -266,6 +274,7 @@ export default function MyHoursPage({ session }) {
             </div>
           </div>
         ))}
+        </div>
 
       </div>
 
@@ -314,7 +323,7 @@ function FlagModal({ session, onClose, onSubmitted }) {
 
   return (
     <div className="mh-modal-backdrop" onClick={onClose}>
-      <div className="mh-modal" onClick={e => e.stopPropagation()}>
+      <DialogPanel className="mh-modal" onClose={onClose}>
         <div className="mh-modal-head">
           <h2 className="mh-modal-title">Flag this session</h2>
           <button className="mh-modal-close" onClick={onClose} aria-label="Close">×</button>
@@ -348,7 +357,7 @@ function FlagModal({ session, onClose, onSubmitted }) {
           <button className="mh-modal-cancel" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="mh-modal-submit" onClick={submit} disabled={busy}>{busy ? 'Sending…' : 'Submit request'}</button>
         </div>
-      </div>
+      </DialogPanel>
     </div>
   )
 }

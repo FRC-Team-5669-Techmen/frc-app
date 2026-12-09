@@ -1,11 +1,16 @@
+import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useMemo } from 'react'
+import { DialogPanel } from './Dialog'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
+import { writeVia } from './writeVia'
 import { computeHoursMs, fmtHours } from './hoursUtils'
 import { fetchAllRows } from './fetchAllRows'
 import { RoleBadge, roleColor } from './roles'
 import { displayName } from './names'
 import { CAPABILITIES, isStaffRoles, loadAllGrants, setCapability } from './permissions'
+import PermissionHolders from './PermissionHolders'
+import RosterParticipation from './RosterParticipation'
 import './RosterPage.css'
 
 const ALL_ROLES    = ['student', 'mentor', 'lead', 'admin', 'parent']
@@ -45,11 +50,20 @@ export default function RosterPage() {
   const [grants, setGrants]       = useState({})        // member_id -> capability keys
   const [grantState, setGrantState] = useState('loading')
   const [grantError, setGrantError] = useState('')
+  // The capabilities the DATABASE has: a later migration seeds its own (0014
+  // adds signout.approve), so a toggle shows only once its row exists. A failed
+  // read shows every capability this client knows, as before.
+  const [capKeys, setCapKeys]     = useState(null)
+  const caps = capKeys ? CAPABILITIES.filter(c => capKeys.includes(c.key)) : CAPABILITIES
 
   useEffect(() => { load(); loadDomains(); loadLinks(); loadHours(); loadGrants() }, [])
 
   async function loadGrants() {
-    const r = await loadAllGrants(supabase)
+    const [r, known] = await Promise.all([
+      loadAllGrants(supabase),
+      supabase.from('capabilities').select('key'),
+    ])
+    setCapKeys(known.error ? null : (known.data ?? []).map(k => k.key))
     setGrants(r.byMember)
     setGrantState(r.state)
     setGrantError(r.state === 'error' ? (r.error?.message ?? 'Could not load permissions') : '')
@@ -136,7 +150,7 @@ export default function RosterPage() {
   // oldest-first that drops this week's sessions from every member's total.
   async function loadHours() {
     const [{ data: ae }, { data: lh }] = await Promise.all([
-      fetchAllRows(() => supabase.from('attendance_events').select('id, user_id, type, event_time').order('event_time').order('id')),
+      withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).order('event_time').order('id'))),
       fetchAllRows(() => supabase.from('logged_hours').select('id, member_id, hours').eq('status', 'verified').order('id')),
     ])
     const byId = {}
@@ -152,27 +166,24 @@ export default function RosterPage() {
   async function approve(memberId) {
     const key = `${memberId}_approve`
     setSaving(s => ({ ...s, [key]: true }))
-    // Approve the member and ensure the default student role (idempotent)
-    const { error: e1 } = await supabase.from('profiles').update({ approved: true }).eq('id', memberId)
-    const { error: e2 } = await supabase
-      .from('member_roles')
-      .upsert({ member_id: memberId, role: 'student' }, { onConflict: 'member_id,role', ignoreDuplicates: true })
+    // The authoritative RPC retains assigned roles (0050). The fallback
+    // preserves the pre-0019 writes only while the RPC is genuinely absent.
+    const { error } = await writeVia(supabase, 'admin_approve_member', { p_member: memberId }, [
+      { table: 'profiles', op: 'update', values: { approved: true }, eq: { id: memberId }, keepGoing: true },
+      { table: 'member_roles', op: 'upsert', values: { member_id: memberId, role: 'student' },
+        options: { onConflict: 'member_id,role', ignoreDuplicates: true }, keepGoing: true },
+    ])
     setSaving(s => { const n = { ...s }; delete n[key]; return n })
-    if (e1 || e2) { setPageError((e1 || e2).message); return }
-    setMembers(ms => ms.map(m =>
-      m.id !== memberId ? m : {
-        ...m,
-        approved: true,
-        roles: m.roles?.includes('student') ? m.roles : [...(m.roles ?? []), 'student'].sort(),
-      }
-    ))
+    if (error) { setPageError(error.message); return }
+    await load()
   }
 
   async function addDomain(e) {
     e.preventDefault()
     const d = newDomain.trim().toLowerCase()
     if (!d) return
-    const { error } = await supabase.from('allowed_domains').insert({ domain: d })
+    const { error } = await writeVia(supabase, 'admin_add_allowed_domain', { p_domain: d },
+      { table: 'allowed_domains', op: 'insert', values: { domain: d } })
     if (error) { setPageError(error.message); return }
     setNewDomain('')
     setDomains(ds => [...ds, d].sort())
@@ -180,7 +191,8 @@ export default function RosterPage() {
 
   async function removeDomain(d) {
     if (!window.confirm(`Remove ${d}? New sign-ins from @${d} will need approval.`)) return
-    const { error } = await supabase.from('allowed_domains').delete().eq('domain', d)
+    const { error } = await writeVia(supabase, 'admin_remove_allowed_domain', { p_domain: d },
+      { table: 'allowed_domains', op: 'delete', eq: { domain: d } })
     if (error) { setPageError(error.message); return }
     setDomains(ds => ds.filter(x => x !== d))
   }
@@ -225,10 +237,8 @@ export default function RosterPage() {
   async function setStatus(memberId, status) {
     const key = `${memberId}_status`
     setSaving(s => ({ ...s, [key]: true }))
-    const { error } = await supabase
-      .from('profiles')
-      .update({ status })
-      .eq('id', memberId)
+    const { error } = await writeVia(supabase, 'admin_set_member_status', { p_member: memberId, p_status: status },
+      { table: 'profiles', op: 'update', values: { status }, eq: { id: memberId } })
     setSaving(s => { const n = { ...s }; delete n[key]; return n })
     if (error) { setPageError(error.message); return }
     setMembers(ms => ms.map(m => m.id === memberId ? { ...m, status } : m))
@@ -239,10 +249,8 @@ export default function RosterPage() {
   async function toggleGeoExempt(memberId, next) {
     const key = `${memberId}_geo`
     setSaving(s => ({ ...s, [key]: true }))
-    const { error } = await supabase
-      .from('profiles')
-      .update({ geofence_exempt: next })
-      .eq('id', memberId)
+    const { error } = await writeVia(supabase, 'admin_set_geofence_exempt', { p_member: memberId, p_exempt: next },
+      { table: 'profiles', op: 'update', values: { geofence_exempt: next }, eq: { id: memberId } })
     setSaving(s => { const n = { ...s }; delete n[key]; return n })
     if (error) { setPageError(error.message); return }
     setMembers(ms => ms.map(m => m.id === memberId ? { ...m, geofence_exempt: next } : m))
@@ -251,6 +259,7 @@ export default function RosterPage() {
   const visibleMembers = useMemo(() => {
     const q = query.trim().toLowerCase()
     const list = (members ?? []).filter(m => {
+      if (m.status === 'folded') return false
       if (!q) return true
       return [m.full_name, m.nickname, m.email].some(v => (v ?? '').toLowerCase().includes(q))
     })
@@ -300,12 +309,20 @@ export default function RosterPage() {
           <p className="roster-page-error" onClick={() => setPageError('')}>{pageError}</p>
         )}
 
+        {grantState === 'ok' && (
+          <PermissionHolders caps={caps} members={members} grants={grants} saving={saving} onToggle={toggleCapability}
+            focus={new URLSearchParams(window.location.search).get('perm')} />
+        )}
+
+        <nav className="ra-links"><Link to="/accounts">Account review and transfers</Link><Link to="/standing/team">Participation settings</Link></nav>
+        <RosterParticipation onChange={load} />
         <div className="roster-domains">
           <h2 className="roster-domains-title">Allowed sign-in domains</h2>
           <form className="roster-domain-add" onSubmit={addDomain}>
             <input
               className="roster-domain-input"
               type="text"
+              aria-label="Domain to allow"
               placeholder="example.edu"
               value={newDomain}
               onChange={e => setNewDomain(e.target.value)}
@@ -331,6 +348,7 @@ export default function RosterPage() {
           <input
             className="roster-search"
             type="search"
+            aria-label="Search members"
             placeholder="Search name, nickname, or email…"
             value={query}
             onChange={e => setQuery(e.target.value)}
@@ -381,7 +399,7 @@ export default function RosterPage() {
                   <span className="roster-member-email">{m.email}</span>
                   <span className="roster-member-tags">
                     {!m.approved && <span className="roster-pending-tag">Pending</span>}
-                    {grantState === 'ok' && CAPABILITIES
+                    {grantState === 'ok' && caps
                       .filter(c => (grants[m.id] ?? []).includes(c.key))
                       .map(c => <span key={c.key} className="roster-perm-tag" title={c.label}>{c.short}</span>)}
                     {role && <RoleBadge role={role} />}
@@ -401,7 +419,7 @@ export default function RosterPage() {
                     <div className="roster-detail-row">
                       <span className="roster-detail-label">Subteams</span>
                       {(m.subteams ?? []).length === 0
-                        ? <span className="roster-detail-none">—</span>
+                        ? <span className="roster-detail-none">None</span>
                         : <div className="subteam-chips">
                             {m.subteams.map(st => <span key={st} className="subteam-chip">{st}</span>)}
                           </div>}
@@ -442,7 +460,7 @@ export default function RosterPage() {
                         <span className="roster-detail-none">Could not load permissions: {grantError}</span>
                       ) : (
                         <div className="roster-perms">
-                          {CAPABILITIES.map(c => {
+                          {caps.map(c => {
                             const on  = (grants[m.id] ?? []).includes(c.key)
                             const key = `${m.id}_cap_${c.key}`
                             return (
@@ -540,7 +558,7 @@ export default function RosterPage() {
                     </div>
                     <div className="roster-detail-row">
                       <span className="roster-detail-label">Profile</span>
-                      <Link to={`/members/${m.id}`} className="roster-skills-link">View skills</Link>
+                      <Link to={`/members/${m.id}`} className="roster-skills-link">View member</Link>
                     </div>
                     <div className="roster-detail-row">
                       <span className="roster-detail-label">Danger zone</span>
@@ -559,11 +577,11 @@ export default function RosterPage() {
 
       {delTarget && (
         <div className="roster-modal-backdrop" onClick={() => !deleting && setDelTarget(null)}>
-          <div className="roster-modal" onClick={e => e.stopPropagation()}>
+          <DialogPanel className="roster-modal" onClose={() => setDelTarget(null)} canClose={!deleting}>
             <h2 className="roster-modal-title">Delete account</h2>
             <p className="roster-modal-text">
               This permanently removes <strong>{displayName(delTarget)}</strong> and all of their
-              data — attendance, hours, job claims, skills, parent links, and notifications.
+              data: attendance, hours, job claims, skills, parent links, and notifications.
               This cannot be undone.
             </p>
             <p className="roster-modal-text">
@@ -589,7 +607,7 @@ export default function RosterPage() {
                 onClick={deleteMember}
               >{deleting ? 'Deleting…' : 'Delete permanently'}</button>
             </div>
-          </div>
+          </DialogPanel>
         </div>
       )}
     </div>

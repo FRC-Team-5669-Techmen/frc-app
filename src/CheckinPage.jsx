@@ -1,12 +1,20 @@
 import { useState, useEffect, useRef } from 'react'
 import { useSearchParams, useLocation, useNavigate, Link } from 'react-router-dom'
 import { supabase } from './supabase'
-import { verifyAtShop } from './geo'
+import { writeVia } from './writeVia'
+import { recordAttendance } from './attendanceRecord'
+import { captureCheckinFix, matchCheckinVenue } from './geo'
+import { isSchemaMissing } from './schemaMissing'
 import { DEFAULT_CATEGORY } from './categories'
 import {
   DUPLICATE_WINDOW_MS, ARRIVAL_HANDLED, isRevisit, nextNfcAction, statusWindowStartISO,
   readLocalTap, receiptHolds, recordLocalTap, whenForeground,
 } from './attendanceState'
+import {
+  loadMySignout, requestSignout, withdrawSignout, insertOutWithNote, isStaffMember,
+  liveMeeting, myMeetingCheckin, meetingCheckin,
+} from './signout'
+import SignoutForm from './SignoutForm'
 import './CheckinPage.css'
 
 // Screens a member can leave the tab sitting on. When the tab comes back after
@@ -15,7 +23,10 @@ import './CheckinPage.css'
 // stays up while the status still agrees with it, and is replaced only when it
 // no longer does, so a tab the browser re-surfaces is neither a stale "checked
 // in" from hours ago nor a "CHECKED OUT" that turns into the check-in prompt.
-const RESTING = new Set(['success', 'duplicate', 'confirm', 'confirm-out', 'unknown'])
+const RESTING = new Set(['success', 'duplicate', 'confirm', 'confirm-out', 'unknown', 'signout', 'pending', 'meeting'])
+
+// How often the waiting screen looks for the approval.
+const PENDING_POLL_MS = 10000
 
 // Times on this route read in the team's zone.
 function fmtClockLA(t) {
@@ -45,8 +56,8 @@ const CONFIRM_BTN_STYLE = {
   fontWeight: 700,
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
-  color: '#0A0B0D',
-  background: 'var(--gold)',
+  color: 'var(--on-gold)',
+  background: 'var(--gold-fill)',
   border: 'none',
   borderRadius: 'var(--radius)',
   padding: '0.95rem 2.25rem',
@@ -68,6 +79,10 @@ export default function CheckinPage({ session }) {
   const location = useLocation()
   const navigate = useNavigate()
   const loc = searchParams.get('loc') || 'unknown'
+  const eventId = searchParams.get('event')
+  const [venues, setVenues] = useState([])
+  const [competition, setCompetition] = useState(null)
+  const [venueChoice, setVenueChoice] = useState(null)
   const [status, setStatus] = useState('loading')
   const [loadingMsg, setLoadingMsg] = useState(null)
   const [eventType, setEventType] = useState(null)
@@ -79,6 +94,18 @@ export default function CheckinPage({ session }) {
   // The code (or message) of the error behind a 'System fault', shown on that
   // screen so a student has something specific to tell a mentor.
   const [fault, setFault] = useState(null)
+  // Sign-out requests (0014). `returned` is the reason a mentor sent the last
+  // request back ('' when none was given), null when nothing was sent back.
+  const [returned, setReturned] = useState(null)
+  const [pending, setPending] = useState(null)
+  const [soError, setSoError] = useState(null)
+  const [staffSelf, setStaffSelf] = useState(false)
+  const [meeting, setMeeting] = useState(null)   // { title, status: present|late, at }
+  // After a check-in (0017 and the jobs board): no shop tools until the
+  // first-two-weeks checklist is done, and the member picks a task.
+  const [watchOnly, setWatchOnly] = useState(false)
+  const [tasks, setTasks] = useState(null)
+  const [taskMsg, setTaskMsg] = useState(null)
   // True once this history entry has acted on its arrival. Starts true when the
   // entry already carries the marker: a reload, a back/forward, a restored tab.
   const handled = useRef(isRevisit(location.state))
@@ -103,12 +130,16 @@ export default function CheckinPage({ session }) {
   // tag → DEFAULT_CATEGORY) + geo_ok (true = geofence verified, false = exempt
   // member skipped the fence); a check-OUT just closes the open session (the math
   // attributes a session by its IN category, so the OUT need not carry either).
-  async function insertEvent(newType, geoVerified = null) {
+  async function insertEvent(newType, geoVerified = null, signout = null) {
     const now = new Date()
     const row = { user_id: session.user.id, type: newType, location: loc, method: 'nfc' }
     if (newType === 'in') { row.category = DEFAULT_CATEGORY; row.geo_ok = geoVerified }
-    const { error } = await supabase.from('attendance_events').insert(row)
-    if (error) throw error
+    if (signout) {
+      await insertOutWithNote(supabase, row, signout)
+    } else {
+      const { error } = await recordAttendance(supabase, row)
+      if (error) throw error
+    }
     recordLocalTap(deviceStore(), session.user.id, newType)
     setEventType(newType)
     setEventTime(now)
@@ -146,19 +177,49 @@ export default function CheckinPage({ session }) {
     setStatus('loading')
     setLoadingMsg('Checking location…')
     try {
-      // Exempt members skip the geofence entirely and check in directly.
-      if (!exempt) {
-        const geo = await verifyAtShop()
-        if (!geo.ok) {
-          setGeoReason(geo.reason)
-          setStatus('geo')
-          return
-        }
+      const target = eventId || (venueChoice && venueChoice !== 'shop' ? venueChoice : null)
+      const prior = target ? venues.find(v => v.id === target) : null
+      const needsChoice = !eventId && (venueChoice !== null || (venues.length > 0 && (exempt || venues.some(v => v.exempt))))
+      const skipFix = prior?.exempt || (!target && exempt && (!venues.length || venueChoice === 'shop'))
+      // Start GPS before the first await, preserving the iOS tap fast path.
+      const fixPromise = !skipFix && !(needsChoice && !venueChoice) ? captureCheckinFix() : null
+      // Refresh at the tap so a tab kept open cannot reuse an expired exemption.
+      const context = await supabase.rpc('my_event_checkin_venues')
+      if (context.error && (!isSchemaMissing(context.error) || eventId)) throw context.error
+      const active = context.data ?? []
+      setVenues(active)
+      if (!eventId && (venueChoice !== null || (active.length > 0 && (exempt || active.some(v => v.exempt)))) && !venueChoice) {
+        setStatus('confirm'); return
       }
-      // geo_ok: true when the fence was verified, false when an exempt member
-      // skipped it (location not proven — surfaced if the exemption is removed).
-      await insertEvent('in', !exempt)
+      const chosen = target ? active.find(v => v.id === target) : null
+      if (target && !chosen) {
+        if (!eventId) { setVenueChoice(''); setStatus('confirm'); return }
+        throw new Error('Event check-in is not active. Ask a mentor to check the venue and event times.')
+      }
+      let geo
+      if (chosen?.exempt) geo = { ok: true, event: chosen }
+      else if (!target && exempt && (!active.length || venueChoice === 'shop')) geo = { ok: true }
+      else if (!fixPromise) { setStatus('confirm'); return }
+      else geo = matchCheckinVenue(await fixPromise, active, target, venueChoice === 'shop' && !eventId)
+      if (!geo.ok) { setGeoReason(geo.reason); setStatus('geo'); return }
+      if (geo.event) {
+        const r = await writeVia(supabase, 'event_venue_checkin', { p_event: geo.event.id, p_lat: geo.latitude ?? null, p_lon: geo.longitude ?? null, p_accuracy: geo.accuracy ?? null })
+        if (r.error || r.via !== 'function') throw r.error || new Error('Event check-in is not set up yet.')
+        recordLocalTap(deviceStore(), session.user.id, 'in'); setCompetition(geo.event.title)
+        setEventType('in'); setEventTime(new Date()); setStatus('success')
+      } else { await insertEvent('in', !exempt); afterCheckin() }
+      // A team meeting on now: the same scan logs present or late (0014).
+      const m = await liveMeeting(supabase)
+      if (m) {
+        const r = await meetingCheckin(supabase, m.id)
+        if (r) setMeeting({ title: m.title, status: r.status, at: r.scanned_at })
+      }
     } catch (err) {
+      // 22023 here is the server saying the session is ALREADY open: a second
+      // tab from a double tag tap, or a retry after Wi-Fi dropped the first
+      // answer. The member is checked in, so show the truth instead of a FAULT
+      // (season-day drill, ledger 0044). The re-read writes nothing.
+      if (err?.code === '22023') { setActing(false); await arrive({ revisit: true }); return }
       console.error(err)
       setFault(err?.code || err?.message || null)
       setStatus('error')
@@ -166,6 +227,123 @@ export default function CheckinPage({ session }) {
       setActing(false)
     }
   }
+
+  // Reads only; a failure leaves the success screen as it was.
+  async function afterCheckin() {
+    try {
+      const gate = await supabase.rpc('shop_tools_allowed', { p_member: null })
+      if (!gate.error && gate.data === false) setWatchOnly(true)
+      const { data: prof } = await supabase.from('profiles').select('subteams').eq('id', session.user.id).maybeSingle()
+      const subs = prof?.subteams ?? []
+      if (!subs.length) return
+      const { data } = await supabase.from('tasks').select('id, title, subteam').eq('status', 'open').in('subteam', subs).order('created_at', { ascending: false }).limit(5)
+      setTasks(data ?? [])
+    } catch { /* the screen already says checked in */ }
+  }
+
+  async function pickTask(t) {
+    setTaskMsg(null)
+    const c = await supabase.rpc('claim_task', { p_task: t.id })
+    if (c.error && !/already claimed/i.test(c.error.message || '')) { setTaskMsg(c.error.message || 'Could not take that task.'); return }
+    const j = await supabase.rpc('set_session_job', { p_task: t.id })
+    setTaskMsg(j.error ? (j.error.message || 'Could not set the task.') : `On it: ${t.title}`)
+  }
+
+  // A member with a session open, once 0014 is there: a meeting scan, the
+  // waiting screen, or the sign-out note. Before 0014 (`legacy`) this does
+  // what the tag always did. `fresh` is a new tap; a page shown again never
+  // writes anything, the meeting check-in included.
+  async function openSession(next, fresh) {
+    const uid = session.user.id
+    const so = await loadMySignout(supabase, uid)
+    if (!mounted.current) return
+    if (so.legacy) {
+      if (fresh) { await insertEvent('out'); return }
+      setSince(next.status.since)
+      setStatus('confirm-out')
+      return
+    }
+    setSince(next.status.since)
+    if (so.pending) { setPending(so.pending); setStatus('pending'); return }
+    const staff = await isStaffMember(supabase, uid)
+    setStaffSelf(staff)
+    if (fresh) {
+      const m = await liveMeeting(supabase)
+      if (m) {
+        const mine = await myMeetingCheckin(supabase, m.id, uid)
+        if (mine === null) {
+          const r = await meetingCheckin(supabase, m.id)
+          if (r) { setMeeting({ title: m.title, status: r.status, at: r.scanned_at }); setStatus('meeting'); return }
+        }
+      }
+    }
+    // A request sent back during THIS session is shown with its reason.
+    const sentBack = so.returned && Date.parse(so.returned.decided_at) >= Date.parse(next.status.since)
+    setReturned(sentBack ? (so.returned.reason ?? '') : null)
+    setSoError(null)
+    setStatus('signout')
+  }
+
+  async function submitSignout({ note, cleanup }) {
+    if (acting) return
+    setActing(true)
+    setSoError(null)
+    try {
+      if (staffSelf) { await insertEvent('out', null, { note, cleanup }); return }
+      const r = await requestSignout(supabase, { note, cleanup, location: loc, source: 'nfc' })
+      if (r.mode === 'legacy') { await insertEvent('out'); return }
+      setPending(r.row)
+      setStatus('pending')
+    } catch (err) {
+      console.error(err)
+      if (err?.code === 'P0002') { setActing(false); arrive({ revisit: true }); return }
+      setSoError(`Not sent${err?.code ? ` (${err.code})` : ''}. Try again.`)
+    } finally {
+      setActing(false)
+    }
+  }
+
+  async function withdraw() {
+    if (acting) return
+    setActing(true)
+    try {
+      await withdrawSignout(supabase)
+      setPending(null)
+      setReturned(null)
+      setStatus('signout')
+    } catch (err) {
+      setSoError(`Could not withdraw${err?.code ? ` (${err.code})` : ''}.`)
+    } finally {
+      setActing(false)
+    }
+  }
+
+  // While waiting: approved shows the check-out receipt, sent back shows the
+  // form with the reason. Reads only.
+  async function checkPending() {
+    const uid = session.user.id
+    const { data } = await supabase.from('signout_requests')
+      .select('status, reason, decided_at, out_event_id').eq('member_id', uid)
+      .order('requested_at', { ascending: false }).limit(1)
+    const row = data?.[0]
+    if (!row || row.status === 'pending' || !mounted.current) return
+    if (row.status === 'approved') {
+      setEventType('out')
+      setEventTime(row.decided_at ? new Date(row.decided_at) : new Date())
+      setStatus('success')
+    } else if (row.status === 'returned') {
+      setReturned(row.reason ?? '')
+      setStatus('signout')
+    } else {
+      setStatus('signout')
+    }
+  }
+
+  useEffect(() => {
+    if (status !== 'pending') return
+    const t = setInterval(checkPending, PENDING_POLL_MS)
+    return () => clearInterval(t)
+  }, [status]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // One arrival: read the member's status and act on it through the shared rule
   // (attendanceState.nextNfcAction). `revisit` forces the no-auto-write path;
@@ -179,7 +357,8 @@ export default function CheckinPage({ session }) {
       setLoadingMsg(revisit ? 'Checking your status…' : null)
     }
     try {
-      await supabase.from('profiles').upsert({ id: session.user.id }, { onConflict: 'id' })
+      await writeVia(supabase, 'member_ensure_profile', {},
+        { table: 'profiles', op: 'upsert', values: { id: session.user.id }, options: { onConflict: 'id' } })
 
       // Staff can exempt a member from the location gate (e.g. a phone with
       // unreliable GPS). Read it now so a tapped check-in can skip the fence.
@@ -189,6 +368,10 @@ export default function CheckinPage({ session }) {
         .eq('id', session.user.id)
         .single()
       setExempt(prof?.geofence_exempt === true)
+
+      const context = await supabase.rpc('my_event_checkin_venues')
+      if (context.error && (!isSchemaMissing(context.error) || eventId)) throw context.error
+      setVenues(context.data ?? [])
 
       // The newest event inside the window the rule can count. A failed read is
       // passed on as null, which the rule answers as 'unknown' -- never as "not
@@ -213,6 +396,11 @@ export default function CheckinPage({ session }) {
       if (!mounted.current) return
       // A receipt the re-read still agrees with stays up (attendanceState.receiptHolds).
       if (receipt && receiptHolds(next, receipt)) return
+      // The waiting screen came back and the session is closed: approved.
+      if (receipt === 'pending' && next.action !== 'unknown' && !next.status.checkedIn) {
+        await checkPending()
+        return
+      }
 
       if (next.action === 'unknown') {
         console.error(readErr)
@@ -227,13 +415,12 @@ export default function CheckinPage({ session }) {
         setEventTime(new Date(next.duplicate.at))
         setStatus('duplicate')
       } else if (next.action === 'check_out') {
-        // A fresh tap with a session open: automatic and unrestricted, as before.
-        await insertEvent('out')
+        // A fresh tap with a session open. Before 0014: automatic, as before.
+        await openSession(next, true)
       } else if (next.action === 'confirm_check_out') {
         // This page was shown again (reload, back-swipe, restored tab): show the
         // open session and let the member choose. Never written on its own.
-        setSince(next.status.since)
-        setStatus('confirm-out')
+        await openSession(next, false)
       } else {
         // Check-in: don't call geolocation on load (iOS treats it as
         // low-priority and it often never resolves). Wait for a tap.
@@ -271,7 +458,7 @@ export default function CheckinPage({ session }) {
   useEffect(() => {
     const resting = RESTING.has(status) && !acting
     // What a receipt screen shows, so the re-read can leave it up when it still holds.
-    const receipt = status === 'success' || status === 'duplicate' ? eventType : null
+    const receipt = status === 'success' || status === 'duplicate' ? eventType : status === 'pending' ? 'pending' : null
     function onVisibility() {
       if (document.visibilityState === 'hidden') { hiddenAt.current = Date.now(); return }
       const away = hiddenAt.current == null ? 0 : Date.now() - hiddenAt.current
@@ -306,7 +493,7 @@ export default function CheckinPage({ session }) {
 
   if (status === 'geo' || status === 'error' || status === 'unknown') {
     const msg = status === 'geo'
-      ? (GEO_MESSAGES[geoReason] ?? GEO_MESSAGES.error)
+      ? (geoReason === 'ambiguous' ? { heading: 'Choose the event', detail: "Two event venues overlap. Ask a mentor for this event's check-in link." } : (eventId || venues.length) && geoReason === 'range' ? { heading: 'Outside the venue', detail: 'Move within 150 m of your event venue, then confirm again.' } : (GEO_MESSAGES[geoReason] ?? GEO_MESSAGES.error))
       : status === 'unknown'
         ? { heading: 'Status unavailable', detail: 'Could not read your check-in status, so nothing was recorded. Check your connection and try again.' }
         : { heading: 'System fault', detail: `Could not record your attendance${fault ? ` (${fault})` : ''}. Try again. If it happens again, show this screen to a mentor.` }
@@ -341,10 +528,19 @@ export default function CheckinPage({ session }) {
         <CheckinHeader />
         <h1 className="checkin-name">{memberName}</h1>
         <p className="checkin-status">Tap to confirm your check-in</p>
+        {eventId && <p className="checkin-loc">Competition · {venues.find(v => v.id === eventId)?.title || 'Event check-in is not active'}</p>}
         <p className="checkin-loc">{loc.replace(/-/g, ' ')}</p>
+        {!eventId && (venueChoice !== null || (venues.length > 0 && (exempt || venues.some(v => v.exempt)))) && <label className="checkin-venue">
+          Choose where you are checking in.
+          <select aria-label="Check-in venue" value={venueChoice || ''} onChange={e => setVenueChoice(e.target.value)}>
+            <option value="">Choose a venue</option>
+            <option value="shop">Build space</option>
+            {venues.map(v => <option key={v.id} value={v.id}>{v.title} · Competition</option>)}
+          </select>
+        </label>}
         <button
           onClick={confirmCheckin}
-          disabled={acting}
+          disabled={acting || (!eventId && (venueChoice !== null || (venues.length > 0 && (exempt || venues.some(v => v.exempt)))) && !venueChoice)}
           style={{ ...CONFIRM_BTN_STYLE, opacity: acting ? 0.6 : 1 }}
         >
           {acting ? 'Checking…' : 'Confirm check-in'}
@@ -371,6 +567,57 @@ export default function CheckinPage({ session }) {
           {acting ? 'Checking out…' : 'Check out'}
         </button>
         <footer className="checkin-footer">STATUS // CONFIRM TO CHECK OUT</footer>
+        <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>
+      </div>
+    )
+  }
+
+  if (status === 'signout') {
+    return (
+      <div className="checkin-wrap checkin-idle checkin-signout">
+        <CheckinHeader tag="SIGN-OUT" />
+        <h1 className="checkin-name">{memberName}</h1>
+        {since && <p className="checkin-status">Signed in since {fmtClockLA(since)}</p>}
+        <SignoutForm
+          onSubmit={submitSignout} busy={acting} error={soError} returnedReason={returned}
+          submitLabel={staffSelf ? 'Sign out' : 'Ask to sign out'}
+          hint={staffSelf ? null : 'Your hours stop when a mentor approves. Wait for it before you leave.'}
+        />
+        <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>
+      </div>
+    )
+  }
+
+  if (status === 'pending') {
+    return (
+      <div className="checkin-wrap checkin-duplicate checkin-pending">
+        <CheckinHeader tag="WAITING" />
+        <div className="checkin-panel checkin-panel-amber">
+          <h1 className="checkin-name">{memberName}</h1>
+          <p className="checkin-status" role="status">WAITING FOR APPROVAL</p>
+          <p className="checkin-loc">Show a mentor your area. Your hours stop when they approve.</p>
+          {pending?.note && <p className="checkin-note">“{pending.note}”</p>}
+        </div>
+        <button onClick={checkPending} style={CONFIRM_BTN_STYLE}>Check again</button>
+        <button onClick={withdraw} disabled={acting} className="checkin-secondary">
+          {acting ? '…' : 'Withdraw, I am staying'}
+        </button>
+        {soError && <p className="checkin-status" role="status">{soError}</p>}
+        <footer className="checkin-footer checkin-footer-amber" aria-hidden="true">STATUS // PENDING APPROVAL</footer>
+      </div>
+    )
+  }
+
+  if (status === 'meeting') {
+    const late = meeting?.status === 'late'
+    return (
+      <div className={`checkin-wrap ${late ? 'checkin-duplicate' : 'checkin-checkout'}`}>
+        <CheckinHeader tag="MEETING" />
+        <div className="checkin-mark" aria-hidden="true">{late ? '!' : '✓'}</div>
+        <h1 className="checkin-name">{memberName}</h1>
+        <p className="checkin-status" role="status">{late ? 'LATE' : 'PRESENT'} · {fmtClockLA(meeting.at)}</p>
+        <p className="checkin-loc">{meeting.title}. You stay signed in.</p>
+        <button onClick={() => setStatus('signout')} className="checkin-secondary">Sign out instead</button>
         <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>
       </div>
     )
@@ -404,6 +651,18 @@ export default function CheckinPage({ session }) {
       <h1 className="checkin-name">{memberName}</h1>
       <p className="checkin-status" role="alert">CHECKED {verb} · {timeStr}</p>
       <p className="checkin-loc">{locDisplay}</p>
+      {isIn && competition && <p className="checkin-meeting" data-competition-receipt>Competition · {competition}</p>}
+      {isIn && meeting && (
+        <p className="checkin-meeting">{meeting.status === 'late' ? 'LATE' : 'PRESENT'} · {meeting.title}</p>
+      )}
+      {isIn && watchOnly && <p className="checkin-meeting" data-watch-only>WATCH ONLY · no shop tools until your checklist is done</p>}
+      {isIn && tasks && tasks.length > 0 && (
+        <div className="checkin-tasks">
+          <p className="checkin-meeting">PICK A TASK</p>
+          {tasks.map((t) => <button key={t.id} className="checkin-task" onClick={() => pickTask(t)}>{t.title}</button>)}
+          {taskMsg && <p className="checkin-meeting">{taskMsg}</p>}
+        </div>
+      )}
       <footer className="checkin-footer" aria-hidden="true">STATUS // {isIn ? 'ON DECK' : 'CLEAR'}</footer>
       <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>
     </div>

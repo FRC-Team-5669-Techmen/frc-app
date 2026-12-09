@@ -1,11 +1,14 @@
+import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
+import { writeVia } from './writeVia'
 import { displayName } from './names'
 import { CATEGORIES, categoryLabel } from './categories'
 import { detectAnomalies } from './accountability'
 import { DURATION_PRESETS, STEP_MINUTES, fmtSpanMins, stepMinutes, setPreset, endInstantMs, resolveReadout } from './hoursResolve'
 import MemberHoursAdmin from './MemberHoursAdmin'
 import { fetchAllRows } from './fetchAllRows'
+import { summarizeEntries, approveAllLoggedHours, bulkResultText } from './loggedHoursBulk'
 import './VerifyHoursPage.css'
 
 // ─── formatting helpers ───────────────────────────────────────────────────────
@@ -99,7 +102,7 @@ async function fetchMissedCheckouts() {
   const userIds  = [...new Set(raw.map(r => r.user_id))]
 
   const [{ data: evts }, { data: profs }] = await Promise.all([
-    supabase.from('attendance_events').select('id, event_time').in('id', eventIds),
+    withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, event_time" + pauseFields).in('id', eventIds)),
     // email lives on auth.users, not profiles — selecting it here errors the
     // whole query and blanks every member name. Use full_name/nickname.
     supabase.from('profiles').select('id, full_name, nickname').in('id', userIds),
@@ -132,7 +135,7 @@ async function fetchCorrections() {
 
   const [{ data: evts }, { data: profs }] = await Promise.all([
     eventIds.length
-      ? supabase.from('attendance_events').select('id, event_time, category').in('id', eventIds)
+      ? withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, event_time, category" + pauseFields).in('id', eventIds))
       : Promise.resolve({ data: [] }),
     supabase.from('profiles').select('id, full_name, nickname').in('id', userIds),
   ])
@@ -178,6 +181,19 @@ async function fetchLoggedCorrections() {
   }))
 }
 
+// Pending logged-hours entries, oldest first. Re-read after Approve all so the
+// list shows what the database holds, not what the page asked for. null when
+// the read fails.
+async function fetchPendingHours() {
+  const { data, error } = await supabase
+    .from('logged_hours')
+    .select('*, member:member_id(full_name, nickname)')
+    .eq('status', 'pending')
+    .order('date', { ascending: true })
+    .order('created_at', { ascending: true })
+  return error ? null : (data ?? [])
+}
+
 // Advisory anomaly list across all members (never mutates anything). Pairs the
 // event ledger per member with their exemption status so the geofence check is
 // accurate, then flattens detectAnomalies output with member names attached.
@@ -188,7 +204,7 @@ async function fetchAnomalies() {
     // Every page of the team's ledger (src/fetchAllRows.js): an unranged read
     // stops at the API's 1000-row cap, and oldest-first that drops the NEWEST
     // events, which is exactly where a missed check-out from this week lives.
-    fetchAllRows(() => supabase.from('attendance_events').select('id, user_id, type, event_time, geo_ok, category').order('event_time').order('id')),
+    withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time, geo_ok, category" + pauseFields).order('event_time').order('id'))),
     supabase.from('profiles').select('id, full_name, nickname, geofence_exempt'),
   ])
   const byMember = {}
@@ -224,6 +240,10 @@ export default function VerifyHoursPage({ session, hasRole }) {
   // Existing logged-hours pending entries
   const [entries, setEntries] = useState(null)
   const [acting,  setActing]  = useState({})
+  // Approve all: the confirm step is open, the call is running, the result line.
+  const [allAsk,  setAllAsk]  = useState(false)
+  const [allBusy, setAllBusy] = useState(false)
+  const [hoursNote, setHoursNote] = useState(null)   // { ok, text }
 
   // Student correction requests (derived attendance sessions)
   const [corrections, setCorrections] = useState(null)
@@ -276,13 +296,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
     fetchLoggedCorrections().then(rows => setLoggedCorrections(rows))
     fetchAnomalies().then(rows => setAnomalies(rows))
 
-    supabase
-      .from('logged_hours')
-      .select('*, member:member_id(full_name, nickname)')
-      .eq('status', 'pending')
-      .order('date', { ascending: true })
-      .order('created_at', { ascending: true })
-      .then(({ data }) => setEntries(data ?? []))
+    fetchPendingHours().then(rows => setEntries(rows ?? []))
   }, [isStaff]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Anomaly resolve ─────────────────────────────────────────────────────────
@@ -387,11 +401,12 @@ export default function VerifyHoursPage({ session, hasRole }) {
 
   async function handleMissed(id, newStatus) {
     setMissedActing(a => ({ ...a, [id]: newStatus }))
-    const { error } = await supabase.from('session_reviews').update({
-      status:      newStatus,
-      reviewed_by: session.user.id,
-      reviewed_at: new Date().toISOString(),
-    }).eq('id', id)
+    const { error } = await writeVia(supabase, 'staff_resolve_missed_checkout', { p_review: id, p_status: newStatus },
+      { table: 'session_reviews', op: 'update', eq: { id }, values: {
+        status:      newStatus,
+        reviewed_by: session.user.id,
+        reviewed_at: new Date().toISOString(),
+      } })
     setMissedActing(a => { const n = { ...a }; delete n[id]; return n })
     // A failed write keeps the card: removing it would read as resolved while
     // the session stays uncounted.
@@ -411,10 +426,8 @@ export default function VerifyHoursPage({ session, hasRole }) {
     // mentor/lead/admin update, study_sessions.sql adds admin) is seen as not
     // saved, instead of marking the new value saved while the old cutoff stays
     // in force. A failure leaves Save enabled to try again.
-    const { data, error } = await supabase.from('app_settings')
-      .update({ value: cutoff })
-      .eq('key', 'auto_close_cutoff')
-      .select('key')
+    const { data, error } = await writeVia(supabase, 'staff_set_auto_close_cutoff', { p_value: cutoff },
+      { table: 'app_settings', op: 'update', values: { value: cutoff }, eq: { key: 'auto_close_cutoff' }, select: 'key' })
     setCutoffBusy(false)
     if (error || !data?.length) { window.alert(`Cutoff not saved: ${error?.message ?? 'no row updated'}`); return }
     setCutoffSaved(cutoff)
@@ -428,9 +441,26 @@ export default function VerifyHoursPage({ session, hasRole }) {
     const patch  = action === 'approve'
       ? { status: 'verified', verified_by: session.user.id, verified_at: now }
       : { status: 'rejected' }
-    const { error } = await supabase.from('logged_hours').update(patch).eq('id', id)
+    const { error } = await writeVia(supabase, 'staff_review_logged_hours', { p_entry: id, p_approve: action === 'approve' },
+      { table: 'logged_hours', op: 'update', values: patch, eq: { id } })
     setActing(a => { const n = { ...a }; delete n[id]; return n })
-    if (!error) setEntries(prev => prev.filter(e => e.id !== id))
+    // A failed write keeps the card and says so, rather than doing nothing.
+    if (error) { setHoursNote({ ok: false, text: `Not saved: ${error.message}` }); return }
+    setEntries(prev => prev.filter(e => e.id !== id))
+  }
+
+  // Approve all: every entry in the list as shown when the confirm is tapped.
+  // Counts only the rows the database answers as approved (src/loggedHoursBulk.js),
+  // names every entry it did not approve, then re-reads the list.
+  async function approveAll(shown) {
+    setAllBusy(true); setHoursNote(null)
+    const result = await approveAllLoggedHours(supabase, shown.map(e => e.id), session.user.id)
+    setHoursNote(bulkResultText(shown, result, e => displayName(e.member)))
+    setAllAsk(false)
+    // If the re-read fails, drop only what the database answered as approved.
+    const fresh = await fetchPendingHours()
+    setEntries(prev => fresh ?? prev.filter(e => !result.approvedIds.has(e.id)))
+    setAllBusy(false)
   }
 
   // ── Guard ───────────────────────────────────────────────────────────────────
@@ -619,12 +649,46 @@ export default function VerifyHoursPage({ session, hasRole }) {
         <div className="vh-section-divider" />
 
         {/* ── Pending logged hours ── */}
-        <div className="vh-header">
-          <span className="vh-title">Pending Hours</span>
-          {entries.length > 0 && (
-            <span className="vh-badge">{entries.length}</span>
+        <div className="vh-section-header">
+          <div className="vh-header">
+            <span className="vh-title">Pending Hours</span>
+            {entries.length > 0 && (
+              <span className="vh-badge">{entries.length}</span>
+            )}
+          </div>
+          {entries.length > 1 && !allAsk && (
+            <button className="vh-btn vh-approve vh-allbtn" data-act="approve-all"
+              disabled={allBusy || Object.keys(acting).length > 0}
+              onClick={() => { setAllAsk(true); setHoursNote(null) }}>
+              Approve all {entries.length}
+            </button>
           )}
         </div>
+
+        {allAsk && entries.length > 0 && (() => {
+          const sum = summarizeEntries(entries)
+          return (
+            <div className="vh-bulk vh-allask" role="group" aria-label="Approve all">
+              <span className="vh-bulk-count">{sum.question}</span>
+              <div className="vh-bulk-actions">
+                <button className="vh-btn vh-reject vh-allbtn" disabled={allBusy} onClick={() => setAllAsk(false)}>
+                  Cancel
+                </button>
+                <button className="vh-btn vh-approve vh-allbtn" data-act="approve-all-confirm" disabled={allBusy}
+                  onClick={() => approveAll(entries)}>
+                  {allBusy ? 'Approving…' : `Approve ${sum.count}`}
+                </button>
+              </div>
+            </div>
+          )
+        })()}
+
+        {hoursNote && (
+          <p className={`vh-bulk-note vh-bulk-note-done vh-hours-note${hoursNote.ok ? '' : ' vh-hours-note-warn'}`} role="status">
+            {hoursNote.text}
+            <button className="vh-btn vh-reject vh-btn-sm" onClick={() => setHoursNote(null)}>Dismiss</button>
+          </p>
+        )}
 
         {entries.length === 0 ? (
           <div className="vh-empty">
@@ -636,7 +700,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
             {entries.map(entry => {
               const busy = acting[entry.id]
               return (
-                <div key={entry.id} className={`vh-card${busy ? ' vh-card-busy' : ''}`}>
+                <div key={entry.id} data-entry={entry.id} className={`vh-card${busy ? ' vh-card-busy' : ''}`}>
                   <div className="vh-card-top">
                     <span className="vh-member-name">
                       {displayName(entry.member)}
@@ -656,14 +720,14 @@ export default function VerifyHoursPage({ session, hasRole }) {
                   <div className="vh-actions">
                     <button
                       className="vh-btn vh-reject"
-                      disabled={!!busy}
+                      disabled={!!busy || allBusy}
                       onClick={() => act(entry.id, 'reject')}
                     >
                       {busy === 'reject' ? 'Rejecting…' : 'Reject'}
                     </button>
                     <button
                       className="vh-btn vh-approve"
-                      disabled={!!busy}
+                      disabled={!!busy || allBusy}
                       onClick={() => act(entry.id, 'approve')}
                     >
                       {busy === 'approve' ? 'Approving…' : 'Approve'}
@@ -764,6 +828,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
                   className="vh-corr-input"
                   type="text"
                   maxLength={300}
+                  aria-label="Reason, shared by every action"
                   placeholder="Reason (required, shared by every action)…"
                   value={reason}
                   onChange={e => setReason(e.target.value)}
@@ -876,6 +941,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
                         className="vh-corr-input"
                         type="text"
                         maxLength={300}
+                        aria-label="Reason"
                         placeholder="Reason (required)…"
                         value={reason}
                         onChange={e => setReason(e.target.value)}
@@ -1008,15 +1074,15 @@ function CorrectionCard({ c, onResolve }) {
       <div className="vh-corr-grid">
         <div className="vh-corr-field">
           <label className="vh-time-label">Apply check-in</label>
-          <input className="vh-corr-input" type="datetime-local" value={applyIn} onChange={e => setApplyIn(e.target.value)} />
+          <input className="vh-corr-input" aria-label="Apply check-in" type="datetime-local" value={applyIn} onChange={e => setApplyIn(e.target.value)} />
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Apply check-out</label>
-          <input className="vh-corr-input" type="datetime-local" value={applyOut} onChange={e => setApplyOut(e.target.value)} />
+          <input className="vh-corr-input" aria-label="Apply check-out" type="datetime-local" value={applyOut} onChange={e => setApplyOut(e.target.value)} />
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Category</label>
-          <select className="vh-corr-input" value={applyCat} onChange={e => setApplyCat(e.target.value)}>
+          <select className="vh-corr-input" aria-label="Category" value={applyCat} onChange={e => setApplyCat(e.target.value)}>
             <option value="">— unchanged —</option>
             {CATEGORIES.map(cat => <option key={cat.key} value={cat.key}>{cat.label}</option>)}
           </select>
@@ -1024,7 +1090,7 @@ function CorrectionCard({ c, onResolve }) {
       </div>
 
       <input className="vh-corr-input vh-corr-resolution" type="text" maxLength={300}
-        placeholder="Optional note to the student…" value={resolution}
+        aria-label="Optional note to the student" placeholder="Optional note to the student…" value={resolution}
         onChange={e => setResolution(e.target.value)} />
 
       {err && <p className="vh-corr-error">{err}</p>}
@@ -1085,23 +1151,23 @@ function LoggedCorrectionCard({ c, onResolve }) {
       <div className="vh-corr-grid">
         <div className="vh-corr-field">
           <label className="vh-time-label">Category</label>
-          <select className="vh-corr-input" value={applyType} onChange={e => setApplyType(e.target.value)}>
+          <select className="vh-corr-input" aria-label="Category" value={applyType} onChange={e => setApplyType(e.target.value)}>
             {CATEGORIES.map(cat => <option key={cat.key} value={cat.key}>{cat.label}</option>)}
           </select>
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Hours</label>
-          <input className="vh-corr-input" type="number" min="0.25" max="24" step="0.25"
+          <input className="vh-corr-input" aria-label="Hours" type="number" min="0.25" max="24" step="0.25"
             value={applyHours} onChange={e => setApplyHours(e.target.value)} />
         </div>
         <div className="vh-corr-field">
           <label className="vh-time-label">Date</label>
-          <input className="vh-corr-input" type="date" value={applyDate} onChange={e => setApplyDate(e.target.value)} />
+          <input className="vh-corr-input" aria-label="Date" type="date" value={applyDate} onChange={e => setApplyDate(e.target.value)} />
         </div>
       </div>
 
       <input className="vh-corr-input vh-corr-resolution" type="text" maxLength={300}
-        placeholder="Optional note to the member…" value={resolution}
+        aria-label="Optional note to the member" placeholder="Optional note to the member…" value={resolution}
         onChange={e => setResolution(e.target.value)} />
 
       {err && <p className="vh-corr-error">{err}</p>}

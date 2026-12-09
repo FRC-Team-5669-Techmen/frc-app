@@ -1,25 +1,29 @@
 import { useState, useEffect, useRef } from 'react'
 import { useSearchParams, useLocation, useNavigate, Link } from 'react-router-dom'
 import { supabase } from './supabase'
+import { writeVia } from './writeVia'
+import { recordAttendance } from './attendanceRecord'
 import { verifyAtFLL } from './geo'
 import { DEFAULT_CATEGORY } from './categories'
 import {
   DUPLICATE_WINDOW_MS, ARRIVAL_HANDLED, isRevisit, nextNfcAction, statusWindowStartISO,
   readLocalTap, receiptHolds, recordLocalTap, whenForeground,
 } from './attendanceState'
+import { loadMySignout, insertOutWithNote, switchToFll } from './signout'
+import SignoutForm from './SignoutForm'
 import './CheckinPage.css'
 
 // Volunteer check-in fast path for summer FLL-room volunteering. Structured like
 // CheckinPage (minimal layout, no NavBar) but every session it opens is tagged
 // category = 'volunteer' so those hours filter separately on the boards. Tapping
-// while a NORMAL session is open closes that session and switches to volunteer.
+// while build hours are open sends the member to the normal sign-out approval flow.
 
 const CATEGORY = 'volunteer'
 
 // Same resting screens and refresh-on-return as CheckinPage: a tab brought back
 // after a minute away re-reads, never writing; a receipt stays up while the
 // status still agrees with it, anything else shows the current status.
-const RESTING = new Set(['success', 'duplicate', 'confirm', 'confirm-out', 'unknown'])
+const RESTING = new Set(['success', 'duplicate', 'confirm', 'confirm-out', 'unknown', 'signout', 'build-open'])
 
 function deviceStore() {
   try { return window.localStorage } catch { return null }
@@ -46,8 +50,8 @@ const CONFIRM_BTN_STYLE = {
   fontWeight: 700,
   textTransform: 'uppercase',
   letterSpacing: '0.06em',
-  color: '#0A0B0D',
-  background: 'var(--gold)',
+  color: 'var(--on-gold)',
+  background: 'var(--gold-fill)',
   border: 'none',
   borderRadius: 'var(--radius)',
   padding: '0.95rem 2.25rem',
@@ -81,6 +85,7 @@ export default function VolunteerCheckinPage({ session }) {
   const [fault, setFault] = useState(null)
   const [switched, setSwitched] = useState(false) // closed a normal session to open volunteer
   const [since, setSince] = useState(null)        // open session start, for confirm-out
+  const [soError, setSoError] = useState(null)    // the sign-out note form's error
   // True once this history entry has acted on its arrival (see CheckinPage).
   const handled = useRef(isRevisit(location.state))
   const started = useRef(false)
@@ -99,13 +104,13 @@ export default function VolunteerCheckinPage({ session }) {
     }
   }, [status])
 
-  // Write a volunteer attendance event. Client-side insert, matching the normal
-  // check-in path (CheckinPage also inserts directly — there is no check-in RPC).
+  // Write a volunteer attendance event through attendance_record (0019), the
+  // same write the normal check-in path makes (src/attendanceRecord.js).
   async function insertEvent(newType, geoVerified = null) {
     const now = new Date()
     const row = { user_id: session.user.id, type: newType, location: loc, method: 'nfc', category: CATEGORY }
     if (newType === 'in') row.geo_ok = geoVerified
-    const { error } = await supabase.from('attendance_events').insert(row)
+    const { error } = await recordAttendance(supabase, row)
     if (error) throw error
     recordLocalTap(deviceStore(), session.user.id, newType)
     return now
@@ -142,9 +147,8 @@ export default function VolunteerCheckinPage({ session }) {
   // attributes a session by its IN category, so the OUT's category is immaterial
   // — we use the default 'build' to satisfy the category check constraint.
   async function closeNormalSession() {
-    const { error } = await supabase
-      .from('attendance_events')
-      .insert({ user_id: session.user.id, type: 'out', location: loc, method: 'nfc', category: DEFAULT_CATEGORY })
+    const { error } = await recordAttendance(supabase,
+      { user_id: session.user.id, type: 'out', location: loc, method: 'nfc', category: DEFAULT_CATEGORY })
     if (error) throw error
   }
 
@@ -166,10 +170,19 @@ export default function VolunteerCheckinPage({ session }) {
           return
         }
       }
-      if (switched) await closeNormalSession()
-      // geo_ok mirrors CheckinPage: true when the FLL fence was verified, false
-      // when an exempt member skipped it.
-      const now = await insertEvent('in', !exempt)
+      // After 0014 one call closes the build session and opens this one;
+      // before it, the two writes the page always made.
+      let now
+      const sw = switched ? await switchToFll(supabase, { location: loc, geoOk: !exempt }) : { mode: 'none' }
+      if (sw.mode === 'switch') {
+        now = new Date()
+        recordLocalTap(deviceStore(), session.user.id, 'in')
+      } else {
+        if (switched) await closeNormalSession()
+        // geo_ok mirrors CheckinPage: true when the FLL fence was verified, false
+        // when an exempt member skipped it.
+        now = await insertEvent('in', !exempt)
+      }
       setEventType('in')
       setEventTime(now)
       setStatus('success')
@@ -177,6 +190,41 @@ export default function VolunteerCheckinPage({ session }) {
       console.error(err)
       setFault(err?.code || err?.message || null)
       setStatus('error')
+    } finally {
+      setActing(false)
+    }
+  }
+
+  // FLL sessions sign out directly (no approval), with the note (0014). Before
+  // 0014 the tap checks out exactly as it always has.
+  async function openFllSession(next, fresh) {
+    const so = await loadMySignout(supabase, session.user.id)
+    if (!mounted.current) return
+    setSince(next.status.since)
+    if (!so.legacy) { setSoError(null); setStatus('signout'); return }
+    if (!fresh) { setStatus('confirm-out'); return }
+    const ts = await insertEvent('out')
+    setEventType('out')
+    setEventTime(ts)
+    setStatus('success')
+  }
+
+  async function submitFllSignout({ note, cleanup }) {
+    if (acting) return
+    setActing(true)
+    setSoError(null)
+    try {
+      const now = new Date()
+      await insertOutWithNote(supabase,
+        { user_id: session.user.id, type: 'out', location: loc, method: 'nfc', category: CATEGORY },
+        { note, cleanup })
+      recordLocalTap(deviceStore(), session.user.id, 'out')
+      setEventType('out')
+      setEventTime(now)
+      setStatus('success')
+    } catch (err) {
+      console.error(err)
+      setSoError(`Not recorded${err?.code ? ` (${err.code})` : ''}. Try again.`)
     } finally {
       setActing(false)
     }
@@ -194,7 +242,8 @@ export default function VolunteerCheckinPage({ session }) {
       setLoadingMsg(revisit ? 'Checking your status…' : null)
     }
     try {
-      await supabase.from('profiles').upsert({ id: session.user.id }, { onConflict: 'id' })
+      await writeVia(supabase, 'member_ensure_profile', {},
+        { table: 'profiles', op: 'upsert', values: { id: session.user.id }, options: { onConflict: 'id' } })
 
       // Staff can exempt a member from the location gate (e.g. a phone with
       // unreliable GPS). Read it now so a tapped check-in can skip the fence.
@@ -239,21 +288,19 @@ export default function VolunteerCheckinPage({ session }) {
         setEventTime(new Date(next.duplicate.at))
         setStatus('duplicate')
       } else if (next.action === 'check_out') {
-        // Same-tap toggle: open volunteer session → check OUT. Automatic and
-        // unrestricted, exactly like CheckinPage's check-out.
-        const ts = await insertEvent('out')
-        setEventType('out')
-        setEventTime(ts)
-        setStatus('success')
+        // Same-tap toggle on an open volunteer session: the note, or before
+        // 0014 the automatic check-out it always was.
+        await openFllSession(next, true)
       } else if (next.action === 'confirm_check_out') {
         // This page was shown again: show the open session, let the member choose.
-        setSince(next.status.since)
-        setStatus('confirm-out')
+        await openFllSession(next, false)
       } else if (next.action === 'switch') {
-        // A NORMAL session is open: auto-switch to volunteer. Both the close and
-        // the new check-in are geofenced + tapped, so defer to confirmCheckin.
-        setSwitched(true)
-        setStatus('confirm')
+        // Once approvals exist, finish that session with its note and approval
+        // before starting FLL. Keep the pre-0014 path for uninstalled schema.
+        const so = await loadMySignout(supabase, session.user.id)
+        if (!mounted.current) return
+        setSwitched(so.legacy)
+        setStatus(so.legacy ? 'confirm' : 'build-open')
       } else {
         // No open session: plain volunteer check-in. Wait for a tap before
         // geolocating (iOS reliability).
@@ -351,6 +398,31 @@ export default function VolunteerCheckinPage({ session }) {
     )
   }
 
+  if (status === 'signout') {
+    return (
+      <div className="checkin-wrap checkin-idle checkin-signout">
+        <CheckinHeader tag="SIGN-OUT" />
+        <h1 className="checkin-name">{memberName}</h1>
+        {since && <p className="checkin-status">FLL since {fmtClockLA(since)}</p>}
+        <SignoutForm onSubmit={submitFllSignout} busy={acting} error={soError} submitLabel="Sign out" hint={null} />
+        <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>
+      </div>
+    )
+  }
+
+  if (status === 'build-open') {
+    return (
+      <div className="checkin-wrap checkin-idle checkin-build-open">
+        <CheckinHeader />
+        <h1 className="checkin-name">{memberName}</h1>
+        <p className="checkin-status">Your build session is still open.</p>
+        <p className="checkin-loc">Keep breaks inside that session. To start FLL hours, leave your work note and wait for sign-out approval first. Then scan here again.</p>
+        <Link data-build-signout to={`/checkin?loc=${encodeURIComponent(loc)}`} className="checkin-secondary">Finish build session</Link>
+        <Link to="/dashboard" className="checkin-home-link">Keep my session open</Link>
+      </div>
+    )
+  }
+
   if (status === 'confirm') {
     return (
       <div className="checkin-wrap checkin-idle">
@@ -361,7 +433,7 @@ export default function VolunteerCheckinPage({ session }) {
         </p>
         {switched && (
           <p className="checkin-status" style={{ color: 'var(--gold)' }}>
-            You have a normal session open — this will close it.
+            You have a normal session open. This will close it.
           </p>
         )}
         <p className="checkin-loc">{loc.replace(/-/g, ' ')}</p>

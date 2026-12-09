@@ -1,3 +1,4 @@
+import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useMemo, useRef, useId } from 'react'
 import { supabase } from './supabase'
 import { fmtHours, fmtLocation, CATEGORIES, categoryLabel, categoryColor } from './hoursUtils'
@@ -18,7 +19,7 @@ import './AttendanceHistory.css'
 // neither, so a history opened on a shared /display screen can never write.
 export default function AttendanceHistory({
   name, subtitle, day = null, groups, loading = false, error = '',
-  onClose, headActions = null, rowActions = null, covered = false,
+  onClose, headActions = null, rowActions = null, covered = false, banner = null,
 }) {
   const titleId = useId()
   const closeRef = useRef(null)
@@ -74,6 +75,7 @@ export default function AttendanceHistory({
             <button ref={closeRef} type="button" className="ah-close" onClick={onClose} aria-label="Close">×</button>
           </div>
         </div>
+        {banner}
         {loading ? (
           <p className="ah-empty">Loading sessions…</p>
         ) : error ? (
@@ -118,7 +120,7 @@ export default function AttendanceHistory({
                           {!s.open && s.outLoc && s.outLoc !== s.inLoc ? ` → ${fmtLocation(s.outLoc)}` : ''}
                         </td>
                         <td className="ah-num ah-dur">
-                          {fmtHours(s.ms / 3600000)}
+                          {fmtHours(s.ms / 3600000)}{s.pausedMs > 0 && <small className="ah-paused">{fmtHours(s.pausedMs / 3600000)} paused, excluded</small>}
                           <span className="ah-tag" style={{ color: categoryColor(s.category) }} title={`${categoryLabel(s.category)} hours`}> · {categoryLabel(s.category)}</span>
                           {s.manual && <span className="ah-tag" style={{ color: 'var(--steel)' }} title="Manual entry"> · MANUAL</span>}
                           {s.wasCapped && <span className="ah-tag" style={{ color: 'var(--gold-dim)' }} title="Capped at the max session length (likely a missed check-out)"> · CAPPED</span>}
@@ -148,7 +150,7 @@ export default function AttendanceHistory({
 // Every page of the member's ledger (src/fetchAllRows.js), so nothing falls off
 // at the API's row cap; a failed page is the error, never a shorter history.
 // Read newest first as before; sessionsFromEvents sorts regardless.
-export function MemberAttendanceHistory({ memberId, name, onClose }) {
+export function MemberAttendanceHistory({ memberId, name, onClose, banner = null, reloadKey = 0 }) {
   const [state, setState] = useState({ loading: true, error: '', groups: null, season: null })
 
   useEffect(() => {
@@ -156,11 +158,11 @@ export function MemberAttendanceHistory({ memberId, name, onClose }) {
     setState({ loading: true, error: '', groups: null, season: null })
     Promise.all([
       supabase.from('seasons').select('*').order('start_date', { ascending: false }),
-      fetchAllRows(() => supabase.from('attendance_events')
-        .select('id, user_id, type, event_time, location, category, manual_entry')
+      withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events')
+        .select("id, user_id, type, event_time, location, category, manual_entry" + pauseFields)
         .eq('user_id', memberId)
         .order('event_time', { ascending: false })
-        .order('id')),
+        .order('id'))),
       supabase.from('session_reviews').select('checkout_id').eq('user_id', memberId).in('status', ['pending', 'voided']),
     ]).then(([{ data: seas }, { data: events, error: eErr }, { data: reviews }]) => {
       if (!live) return
@@ -173,7 +175,7 @@ export function MemberAttendanceHistory({ memberId, name, onClose }) {
       })
     })
     return () => { live = false }
-  }, [memberId])
+  }, [memberId, reloadKey])
 
   const period = state.loading ? '' : state.season ? ` · ${state.season.name}` : ' · All time'
   return (
@@ -184,6 +186,7 @@ export function MemberAttendanceHistory({ memberId, name, onClose }) {
       loading={state.loading}
       error={state.error}
       onClose={onClose}
+      banner={banner}
     />
   )
 }

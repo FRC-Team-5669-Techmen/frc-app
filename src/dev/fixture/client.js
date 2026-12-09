@@ -319,6 +319,15 @@ const functions = {
   const real = globalThis.fetch.bind(globalThis)
   globalThis.fetch = async (input, init = {}) => {
     const url = typeof input === 'string' ? input : input?.url
+    // The Blue Alliance feed (api/tba.js) and the Nexus field queue
+    // (api/nexus.js) answer from the fixture's stand-ins.
+    const feed = url && /^\/api\/(tba|nexus)(\?|$)/.exec(url)
+    if (feed) {
+      calls.push({ at: new Date().toISOString(), kind: 'function', name: `api-${feed[1]}`, via: 'fetch' })
+      const out = await runFunction(`api-${feed[1]}`, Object.fromEntries(new URLSearchParams(url.split('?')[1] ?? '')))
+      const payload = out.error ? { error: out.error.message } : out.data
+      return new Response(JSON.stringify(payload ?? null), { status: out.error ? (Number(out.error.code) || 502) : 200, headers: { 'Content-Type': 'application/json' } })
+    }
     if (!url || !url.startsWith(prefix)) return real(input, init)
     const name = url.slice(prefix.length).split(/[?#/]/)[0]
     let body = init.body
@@ -432,3 +441,6 @@ export const fixture = {
 }
 
 try { if (typeof window !== 'undefined') window.__fx = fixture } catch { /* ignore */ }
+
+// Same local-identity surface as the real Supabase client, without a network call.
+export const getStoredSessionMemberId = () => currentUser()?.id ?? null

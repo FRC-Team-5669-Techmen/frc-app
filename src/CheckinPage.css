@@ -89,8 +89,8 @@
 
 /* ── Success: check-in floods gold, black text ── */
 .checkin-success {
-  background: var(--gold);
-  color: #0A0B0D;
+  background: var(--gold-fill);
+  color: var(--on-gold);
 }
 .checkin-success .checkin-mark,
 .checkin-success .checkin-name,
@@ -102,8 +102,8 @@
   animation: checkin-flash 0.25s ease-out;
 }
 @keyframes checkin-flash {
-  from { background: var(--gold-bright); }
-  to   { background: var(--gold); }
+  from { background: var(--gold-fill-bright); }
+  to   { background: var(--gold-fill); }
 }
 
 /* ── Check-out: dark confirm panel with gold accent ── */
@@ -264,3 +264,36 @@
   .checkin-ring { animation: none; border-top-color: var(--gold); }
   .checkin-success { animation: none; }
 }
+
+/* Sign-out requests and meeting check-in (0014) */
+.checkin-signout { justify-content: flex-start; padding-top: 5rem; }
+.checkin-note { margin: 0.5rem 0 0; font-size: 0.95rem; color: var(--text); overflow-wrap: anywhere; }
+.checkin-meeting {
+  margin: 0;
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  font-size: 0.95rem;
+}
+.checkin-secondary {
+  min-height: 44px;
+  padding: 0.6rem 1.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.9rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--steel);
+  background: none;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.checkin-secondary:disabled { opacity: 0.6; cursor: default; }
+.checkin-success .checkin-meeting { color: #0A0B0D; }
+.checkin-tasks { display: flex; flex-direction: column; gap: 0.4rem; width: 100%; max-width: 24rem; }
+.checkin-task {
+  min-height: 44px; padding: 0.5rem 0.75rem; font: inherit; text-align: left;
+  color: #0A0B0D; background: rgba(10, 11, 13, 0.08); border: 1px solid rgba(10, 11, 13, 0.4); border-radius: var(--radius); cursor: pointer;
+}
+
+.checkin-venue { display: grid; gap: .5rem; width: min(100%, 28rem); margin: 1rem auto; color: var(--text); font-family: var(--font-ui); }
+.checkin-venue select { min-height: 44px; width: 100%; min-width: 0; color: var(--text); background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius); font: inherit; padding: .5rem; }
