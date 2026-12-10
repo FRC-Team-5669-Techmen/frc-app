@@ -72,6 +72,18 @@ set_member_status:
     p_status: $args.status
     p_reason: $args.reason
 
+remove_member:
+  describe: Remove a member from the team and keep them out (no sign-in, no roles, off upcoming events); their records are kept and hidden. Always asks first.
+  say: ["remove Riley from the team", "kick Sam off the team", "take Jordan off the team for good"]
+  kind: function
+  function: admin_remove_member
+  args:
+    member: {type: string, describe: "The member (a name or email)", required: true, resolve: member}
+    reason: {type: string, describe: "Kept on the member's admin log; write only that they were removed, never why", required: true}
+  map:
+    p_member: $resolved.member.id
+    p_reason: $args.reason
+
 todays_signins:
   describe: Who checked in today, who is still in the shop, and which sign-outs are waiting.
   say: ["who's here today", "who signed in today", "who is still in the shop", "any sign-outs waiting"]
