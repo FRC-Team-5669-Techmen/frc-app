@@ -5,7 +5,8 @@
 -- SAFE ON LIVE DATA: one transaction ending in ROLLBACK. It removes one
 -- existing school-domain student as an existing admin, checks that sign-in
 -- refuses them while another student still signs in, then lets them back;
--- every change is rolled back. One row per check and a SUMMARY row.
+-- It then deletes that student permanently and signs the same address up
+-- again. Every change is rolled back. One row per check and a SUMMARY row.
 --
 -- MUTATION TEST: drop the 'removed' guard from claim_profile and the
 -- "removed member is refused at sign-in" rows turn red; drop the is_admin()
@@ -42,6 +43,7 @@ $f$;
 do $tests$
 declare
   adm uuid; vic uuid; ctl uuid; v text; n int; att_before int; att_after int;
+  vic_email text; again uuid := gen_random_uuid(); a_about uuid := gen_random_uuid(); a_actor uuid := gen_random_uuid();
 begin
   select r.member_id into adm from public.member_roles r where r.role = 'admin' order by r.member_id limit 1;
   select p.id into vic from public.profiles p join auth.users u on u.id = p.id
@@ -98,6 +100,38 @@ begin
   perform pg_temp.rec('...approved with the student role again',
     (select approved from public.profiles where id = vic)
     and exists (select 1 from public.member_roles where member_id = vic and role = 'student'));
+  select lower(email) into vic_email from auth.users where id = vic;
+  perform pg_temp.rec('setting active again clears the kept address',
+    not exists (select 1 from public.removed_emails where email = vic_email));
+
+  -- Permanent delete after a removal: rows about the member go, rows where
+  -- they only acted keep the row, and the address cannot come back as new.
+  insert into public.attendance_audit (id, member_id, actor_id, action) values (a_about, vic, ctl, 'edit');
+  insert into public.attendance_audit (id, member_id, actor_id, action) values (a_actor, ctl, vic, 'edit');
+  v := pg_temp.as_member(adm, format('select public.admin_remove_member(%L, %L)->>''to''', vic, 'Removed from team'));
+  perform pg_temp.rec('removed again before the delete', v = 'removed', v);
+  perform pg_temp.rec('the address is kept on removal',
+    exists (select 1 from public.removed_emails where email = vic_email));
+  v := pg_temp.as_member(ctl, format('select public.admin_delete_member(%L)::text', vic));
+  perform pg_temp.rec('a student cannot delete a member', v like 'err:%', v);
+  v := pg_temp.as_member(adm, format('select public.admin_delete_member(%L)::text', vic));
+  perform pg_temp.rec('an admin deletes a member a newer table names', v is null or v not like 'err:%', coalesce(v, 'ok'));
+  perform pg_temp.rec('profile and sign-in account are gone',
+    not exists (select 1 from public.profiles where id = vic) and not exists (select 1 from auth.users where id = vic));
+  perform pg_temp.rec('a row about the member is deleted', not exists (select 1 from public.attendance_audit where id = a_about));
+  perform pg_temp.rec('a row they only acted on is kept, name cleared',
+    exists (select 1 from public.attendance_audit where id = a_actor and actor_id is null and member_id = ctl));
+  perform pg_temp.rec('the other student is untouched', exists (select 1 from public.profiles where id = ctl and approved));
+
+  insert into auth.users (id, email) values (again, vic_email);
+  v := pg_temp.as_member(again, 'select public.claim_profile()::text');
+  perform pg_temp.rec('the deleted address signing up fresh is refused', v = 'false', v);
+  perform pg_temp.rec('...marked removed, unapproved, no role',
+    (select status = 'removed' and not approved from public.profiles where id = again)
+    and not exists (select 1 from public.member_roles where member_id = again));
+  update public.profiles set status = 'active' where id = again;
+  v := pg_temp.as_member(again, 'select public.claim_profile()::text');
+  perform pg_temp.rec('let back in, the fresh account signs in', v = 'true', v);
 end
 $tests$;
 
