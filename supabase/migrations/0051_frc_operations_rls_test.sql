@@ -19,7 +19,10 @@ begin
  return coalesce(v,'null');
 end $fn$;
 do $test$
-declare s uuid:=gen_random_uuid(); other_id uuid:=gen_random_uuid(); m uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); l uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); pending uuid:=gen_random_uuid(); inactive uuid:=gen_random_uuid();
+declare
+ -- 0065 turned the venue location check off; the rows it changed expect either rule.
+ loc_on boolean:=exists(select 1 from pg_proc where proname in ('event_venue_checkin','event_venue_checkin__unwatched') and prosrc like '%Precise location required%');
+ s uuid:=gen_random_uuid(); other_id uuid:=gen_random_uuid(); m uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); l uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); pending uuid:=gen_random_uuid(); inactive uuid:=gen_random_uuid();
  ev uuid:=gen_random_uuid(); ev2 uuid:=gen_random_uuid(); hub uuid:=gen_random_uuid(); hub2 uuid:=gen_random_uuid(); par uuid; par2 uuid; sid uuid; v text; q text; j jsonb; r record; i int:=200; sig text; t text; api text; flag boolean;
 begin
  insert into auth.users(id,email) select x,x||'@example.invalid' from unnest(array[s,other_id,m,a,l,p,pending,inactive]) x;
@@ -58,12 +61,12 @@ begin
  q:=format('select public.staff_set_event_geo_exempt(%L,%L,true)::text',ev,s);
  v:=pg_temp.call_as(s,q,true); perform pg_temp.rec(24,'student cannot grant event exemption',v='err:42501',v);
  v:=pg_temp.call_as(m,q); perform pg_temp.rec(25,'staff event exemption expires at event end',v not like 'err:%' and exists(select 1 from public.event_geo_exemptions x join public.events e on e.id=x.event_id where x.event_id=ev and x.member_id=s and x.expires_at=e.ends_at),v);
- v:=pg_temp.call_as(other_id,format('select public.event_venue_checkin(%L,null,null,null)::text',ev),true); perform pg_temp.rec(43,'another member exemption cannot bypass GPS',v='err:22023',v);
+ v:=pg_temp.call_as(other_id,format('select public.event_venue_checkin(%L,null,null,null)::text',ev),true); perform pg_temp.rec(43,'another member exemption cannot bypass GPS (0065: no GPS asked)',case when loc_on then v='err:22023' else v not like 'err:%' end,v); delete from public.attendance_events where user_id=other_id;
  v:=pg_temp.call_as(s,'select public.my_event_checkin_venues()::text'); perform pg_temp.rec(26,'own active exemption appears',v::jsonb @> jsonb_build_array(jsonb_build_object('id',ev,'exempt',true)),v);
  v:=pg_temp.call_as(other_id,'select public.my_event_checkin_venues()::text'); perform pg_temp.rec(27,'another member never inherits exemption',v::jsonb @> jsonb_build_array(jsonb_build_object('id',ev,'exempt',false)),v);
  q:=format('select public.event_venue_checkin(%L,null,null,null)::text',ev);
  v:=pg_temp.call_as(s,q); perform pg_temp.rec(28,'exempt check-in records Competition at server time',v not like 'err:%',v);
- perform pg_temp.rec(29,'event attendance fields cannot be supplied by client',exists(select 1 from public.attendance_events where id=v::uuid and user_id=s and category='competition' and not geo_ok and event_time=now() and location='event:'||ev and not verified and not manual_entry));
+ perform pg_temp.rec(29,'event attendance fields cannot be supplied by client',exists(select 1 from public.attendance_events where id=v::uuid and user_id=s and category='competition' and (case when loc_on then not geo_ok else geo_ok is null end) and event_time=now() and location='event:'||ev and not verified and not manual_entry));
  v:=pg_temp.call_as(s,q,true); perform pg_temp.rec(30,'event path preserves single open session',v='err:22023',v);
  v:=pg_temp.call_as(s,$q$select to_jsonb(public.request_signout('Fictional competition work',true,'event venue','nfc'))::text$q$);
  perform pg_temp.rec(44,'Competition session uses the existing signout request',v not like 'err:%' and v::jsonb->>'status'='pending' and v::jsonb->>'in_event_id'=(select id::text from public.attendance_events where user_id=s and type='in' order by event_time desc limit 1),v);
@@ -72,7 +75,7 @@ begin
  perform pg_temp.rec(45,'mentor approval closes the same Competition session',v not like 'err:%' and v::jsonb->>'status'='approved' and exists(select 1 from public.attendance_events where id=(v::jsonb->>'out_event_id')::uuid and user_id=s and type='out') and exists(select 1 from public.attendance_events where id=(j->>'in_event_id')::uuid and category='competition'),v);
  delete from public.attendance_events where user_id=s;
  update public.event_geo_exemptions set expires_at=now()-interval '1 second' where event_id=ev;
- v:=pg_temp.call_as(s,q,true); perform pg_temp.rec(31,'stored exemption expiry is enforced on write',v='err:22023',v);
+ v:=pg_temp.call_as(s,q,true); perform pg_temp.rec(31,'stored exemption expiry is enforced on write (0065: no GPS asked)',case when loc_on then v='err:22023' else v not like 'err:%' end,v); delete from public.attendance_events where user_id=s;
  v:=pg_temp.call_as(s,'select public.my_event_checkin_venues()::text'); perform pg_temp.rec(32,'expired exemption is absent on read',v::jsonb @> jsonb_build_array(jsonb_build_object('id',ev,'exempt',false)),v);
  update public.event_geo_exemptions set expires_at=now()+interval '10 days' where event_id=ev;
  update public.events set ends_at=now()-interval '1 second' where id=ev;
@@ -83,12 +86,12 @@ begin
  v:=pg_temp.call_as(s,'select public.my_event_checkin_venues()::text'); perform pg_temp.rec(36,'future venue absent on read',not(v::jsonb @> jsonb_build_array(jsonb_build_object('id',ev))),v);
  update public.events set starts_at=now()-interval '1 hour' where id=ev;
  delete from public.event_geo_exemptions where event_id=ev;
- v:=pg_temp.call_as(s,format('select public.event_venue_checkin(%L,33,-117,10)::text',ev)); perform pg_temp.rec(37,'valid precise venue fix records Competition',v not like 'err:%' and exists(select 1 from public.attendance_events where user_id=s and category='competition' and geo_ok),v);
+ v:=pg_temp.call_as(s,format('select public.event_venue_checkin(%L,33,-117,10)::text',ev)); perform pg_temp.rec(37,'valid precise venue fix records Competition',v not like 'err:%' and exists(select 1 from public.attendance_events where user_id=s and category='competition' and (case when loc_on then geo_ok else geo_ok is null end)),v);
  delete from public.attendance_events where user_id=s;
- v:=pg_temp.call_as(s,format('select public.event_venue_checkin(%L,34,-118,10)::text',ev),true); perform pg_temp.rec(38,'outside venue refused',v='err:42501',v);
- v:=pg_temp.call_as(s,format('select public.event_venue_checkin(%L,33,-117,101)::text',ev),true); perform pg_temp.rec(39,'coarse fix refused',v='err:22023',v);
+ v:=pg_temp.call_as(s,format('select public.event_venue_checkin(%L,34,-118,10)::text',ev),true); perform pg_temp.rec(38,'outside venue refused (0065: accepted)',case when loc_on then v='err:42501' else v not like 'err:%' end,v); delete from public.attendance_events where user_id=s;
+ v:=pg_temp.call_as(s,format('select public.event_venue_checkin(%L,33,-117,101)::text',ev),true); perform pg_temp.rec(39,'coarse fix refused (0065: accepted)',case when loc_on then v='err:22023' else v not like 'err:%' end,v); delete from public.attendance_events where user_id=s;
  insert into public.event_geo_exemptions values(ev2,s,now()+interval '1 day');
- v:=pg_temp.call_as(s,q,true); perform pg_temp.rec(40,'another event exemption cannot bypass GPS',v='err:22023',v);
+ v:=pg_temp.call_as(s,q,true); perform pg_temp.rec(40,'another event exemption cannot bypass GPS (0065: no GPS asked)',case when loc_on then v='err:22023' else v not like 'err:%' end,v); delete from public.attendance_events where user_id=s;
  update public.event_checkin_venues set enabled=false where event_id=ev;
  v:=pg_temp.call_as(s,format('select public.event_venue_checkin(%L,33,-117,10)::text',ev),true); perform pg_temp.rec(41,'disabled venue refuses write',v='err:22023',v);
  v:=pg_temp.call_as(s,'select public.my_event_checkin_venues()::text'); perform pg_temp.rec(42,'disabled venue absent on read',v='[]',v);

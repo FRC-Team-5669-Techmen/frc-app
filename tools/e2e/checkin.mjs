@@ -308,7 +308,7 @@ async function runViewport(browser, origin, vp) {
   assert(!seeded.some((e) => e.event_time >= todayStart), 'the student still has a check-in today after setup; the test needs a clean day');
 
   // a. NFC check-in at the shop.
-  await step('a-nfc-checkin', 'NFC check-in at the shop writes one build IN with geo_ok true', async () => {
+  await step('a-nfc-checkin', 'NFC check-in at the shop writes one build IN, location not checked (geo_ok null)', async () => {
     const before = await count(STUDENT);
     await newTab(SHOP_TAG);
     await waitText('Tap to confirm your check-in');
@@ -323,7 +323,7 @@ async function runViewport(browser, origin, vp) {
     const added = (await events(STUDENT)).slice(before);
     assert(added.length === 1, `expected exactly 1 new event, got ${added.length}`);
     const e = added[0];
-    assert(e.type === 'in' && e.category === 'build' && e.geo_ok === true, `new event is ${JSON.stringify({ type: e.type, category: e.category, geo_ok: e.geo_ok })}`);
+    assert(e.type === 'in' && e.category === 'build' && e.geo_ok == null, `new event is ${JSON.stringify({ type: e.type, category: e.category, geo_ok: e.geo_ok })}`);
     assert(e.location === 'shop-main' && e.method === 'nfc', `location/method ${e.location}/${e.method}`);
     assert(alertsOnConfirm === 0, `the confirm screen carries ${alertsOnConfirm} role=alert`);
     assert(alerts.length === 1 && alerts[0].includes('CHECKED IN') && glyphHidden === 'true',
@@ -397,64 +397,55 @@ async function runViewport(browser, origin, vp) {
     return `0 writes inside the window, against ${checkoutWrites} write(s) by the same tag outside it (c2); 1 alert`;
   });
 
-  // e1. Out of range: refused, nothing written. Control: back in range, writes.
-  await step('e1-geofence-range', '2 km away reads Not at the shop and writes nothing; in range it writes', async () => {
+  // e. Location is off (src/geo.js LOCATION_REQUIRED, Mr. Pina 2026-12-17):
+  //    the page never asks the phone where it is, so 2 km away, a denied
+  //    permission and an exempt member all check in the same way.
+  await context.addInitScript(() => {
+    const g = navigator.geolocation;
+    window.__geoCalls = 0;
+    if (g) {
+      const orig = g.getCurrentPosition.bind(g);
+      g.getCurrentPosition = (...a) => { window.__geoCalls += 1; return orig(...a); };
+    }
+  });
+  await step('e1-far-checks-in', '2 km away checks in with no location asked', async () => {
     await tick();
     await context.setGeolocation(FAR);
     const before = await count(STUDENT);
     await newTab(SHOP_TAG);
     await waitText('Tap to confirm your check-in');
     await press(confirmButton());
-    await waitText('Not at the shop');
-    const refused = (await count(STUDENT)) - before;
-    assert(refused === 0, `out-of-range tap wrote ${refused} event(s)`);
-    await shot('e1-geofence-range-refused');
-    await context.setGeolocation(SHOP);
-    await press(confirmButton());
     await waitText('CHECKED IN');
     await settle();
-    const control = (await events(STUDENT)).slice(before);
-    assert(control.length === 1 && control[0].type === 'in' && control[0].geo_ok === true, `in-range control wrote ${JSON.stringify(control.map((e) => e.type))}`);
+    const calls = await page.evaluate(() => window.__geoCalls);
+    const added = (await events(STUDENT)).slice(before);
+    assert(added.length === 1 && added[0].type === 'in' && added[0].geo_ok == null, `far check-in wrote ${JSON.stringify(added.map((e) => ({ type: e.type, geo_ok: e.geo_ok })))}`);
+    assert(calls === 0, `the page asked for a location ${calls} time(s)`);
+    await context.setGeolocation(SHOP);
     await ensureOut(STUDENT);
-    return `0 writes at 2 km, against 1 IN from the same screen at the shop`;
+    return `1 IN at 2 km, geo_ok null; 0 location requests`;
   });
 
-  // e2. Permission denied: refused, nothing written. Control: granted, writes.
-  await step('e2-geofence-denied', 'denied location reads Location denied and writes nothing; granted it writes', async () => {
+  await step('e2-denied-checks-in', 'denied location permission still checks in', async () => {
     await tick();
     await setGeoPermission('denied');
     const before = await count(STUDENT);
     await newTab(SHOP_TAG);
     await waitText('Tap to confirm your check-in');
     await press(confirmButton());
-    await waitText('Location denied');
-    const refused = (await count(STUDENT)) - before;
-    assert(refused === 0, `denied tap wrote ${refused} event(s)`);
-    await shot('e2-geofence-denied-refused');
-    await setGeoPermission('granted');
-    await context.setGeolocation(SHOP);
-    await press(confirmButton());
     await waitText('CHECKED IN');
     await settle();
-    const control = (await events(STUDENT)).slice(before);
-    assert(control.length === 1 && control[0].type === 'in', `granted control wrote ${JSON.stringify(control.map((e) => e.type))}`);
+    const calls = await page.evaluate(() => window.__geoCalls);
+    const added = (await events(STUDENT)).slice(before);
+    assert(added.length === 1 && added[0].type === 'in', `denied check-in wrote ${JSON.stringify(added.map((e) => e.type))}`);
+    assert(calls === 0, `the page asked for a location ${calls} time(s)`);
+    await setGeoPermission('granted');
     await ensureOut(STUDENT);
-    return `0 writes with permission denied, against 1 IN once granted`;
+    return `1 IN with permission denied; 0 location requests`;
   });
 
-  // e3. A geofence-exempt student checks in with no location at all. Control:
-  //     a non-exempt student in the same no-location context is refused.
-  await step('e3-exempt-no-location', 'an exempt student checks in with no location; a non-exempt one cannot', async () => {
+  await step('e3-exempt-same-as-everyone', 'an exempt student checks in exactly like everyone else', async () => {
     await tick();
-    await setGeoPermission('denied');
-    const studentBefore = await count(STUDENT);
-    await newTab(SHOP_TAG);
-    await waitText('Tap to confirm your check-in');
-    await press(confirmButton());
-    await waitText('Location denied');
-    const studentWrote = (await count(STUDENT)) - studentBefore;
-    assert(studentWrote === 0, `non-exempt student wrote ${studentWrote} with no location`);
-
     await newTab('/_fixture?__fx=persona:exempt');
     const exempt = await page.evaluate((id) => window.__fx.rows('profiles').find((p) => p.id === id)?.geofence_exempt, EXEMPT);
     assert(exempt === true, 'fixture exempt persona is not geofence_exempt');
@@ -465,17 +456,16 @@ async function runViewport(browser, origin, vp) {
     await waitText('CHECKED IN');
     await settle();
     const added = (await events(EXEMPT)).slice(before);
-    assert(added.length === 1 && added[0].type === 'in' && added[0].geo_ok === false, `exempt check-in wrote ${JSON.stringify(added.map((e) => ({ type: e.type, geo_ok: e.geo_ok })))}`);
-    await setGeoPermission('granted');
+    assert(added.length === 1 && added[0].type === 'in' && added[0].geo_ok == null, `exempt check-in wrote ${JSON.stringify(added.map((e) => ({ type: e.type, geo_ok: e.geo_ok })))}`);
     await newTab('/_fixture?__fx=persona:student');
-    return `exempt: 1 IN with geo_ok false and no location permission; non-exempt in the same context: 0 writes`;
+    return `exempt: 1 IN, geo_ok null`;
   });
 
   // f. Volunteer check-in at the FLL room, then check out by tapping again.
-  await step('f1-volunteer-checkin', '/checkin-volunteer at the FLL room writes a volunteer IN', async () => {
+  await step('f1-volunteer-checkin', '/checkin-volunteer writes a volunteer IN with no location check', async () => {
     await ensureOut(STUDENT);
     await tick();
-    await context.setGeolocation(FLL);
+    await context.setGeolocation(FAR);
     const before = await count(STUDENT);
     await newTab(FLL_TAG);
     await waitText('Tap to confirm volunteer check-in');
@@ -483,9 +473,10 @@ async function runViewport(browser, origin, vp) {
     await waitText('VOLUNTEER · CHECKED IN');
     await settle();
     const added = (await events(STUDENT)).slice(before);
-    assert(added.length === 1 && added[0].type === 'in' && added[0].category === 'volunteer' && added[0].geo_ok === true,
+    assert(added.length === 1 && added[0].type === 'in' && added[0].category === 'volunteer' && added[0].geo_ok == null,
       `volunteer check-in wrote ${JSON.stringify(added.map((e) => ({ type: e.type, category: e.category, geo_ok: e.geo_ok })))}`);
-    return '1 IN, category volunteer, geo_ok true';
+    await context.setGeolocation(SHOP);
+    return '1 IN at 2 km, category volunteer, geo_ok null';
   });
   await step('f2-volunteer-checkout', 'tapping /checkin-volunteer again later checks out', async () => {
     await tick();
@@ -858,9 +849,9 @@ async function runViewport(browser, origin, vp) {
     await waitText('Switched from a normal session to volunteer.');
     await settle();
     const added = (await events(STUDENT)).slice(base);
-    assert(added.length === 2 && added[0].type === 'out' && added[1].type === 'in' && added[1].category === 'volunteer' && added[1].geo_ok === true,
+    assert(added.length === 2 && added[0].type === 'out' && added[1].type === 'in' && added[1].category === 'volunteer' && added[1].geo_ok == null,
       `the switch wrote ${JSON.stringify(added.map((e) => ({ type: e.type, category: e.category, geo_ok: e.geo_ok })))}`);
-    return 'arrival: switch offer, 0 writes; tap: OUT (build session closed) + IN volunteer, geo_ok true';
+    return 'arrival: switch offer, 0 writes; tap: OUT (build session closed) + IN volunteer, geo_ok null (location off)';
   });
 
   // V2. A reloaded volunteer receipt asks before checking out.

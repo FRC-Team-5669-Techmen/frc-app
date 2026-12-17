@@ -3,7 +3,7 @@ import { useSearchParams, useLocation, useNavigate, Link } from 'react-router-do
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { recordAttendance } from './attendanceRecord'
-import { captureCheckinFix, matchCheckinVenue } from './geo'
+import { captureCheckinFix, matchCheckinVenue, LOCATION_REQUIRED } from './geo'
 import { isSchemaMissing } from './schemaMissing'
 import { DEFAULT_CATEGORY } from './categories'
 import {
@@ -175,12 +175,14 @@ export default function CheckinPage({ session }) {
     if (acting) return
     setActing(true)
     setStatus('loading')
-    setLoadingMsg('Checking location…')
+    setLoadingMsg(LOCATION_REQUIRED ? 'Checking location…' : null)
     try {
+      // With location off (geo.js), every member checks in as an exempt one did.
+      const free = exempt || !LOCATION_REQUIRED
       const target = eventId || (venueChoice && venueChoice !== 'shop' ? venueChoice : null)
       const prior = target ? venues.find(v => v.id === target) : null
-      const needsChoice = !eventId && (venueChoice !== null || (venues.length > 0 && (exempt || venues.some(v => v.exempt))))
-      const skipFix = prior?.exempt || (!target && exempt && (!venues.length || venueChoice === 'shop'))
+      const needsChoice = !eventId && (venueChoice !== null || (venues.length > 0 && (free || venues.some(v => v.exempt))))
+      const skipFix = !LOCATION_REQUIRED || prior?.exempt || (!target && free && (!venues.length || venueChoice === 'shop'))
       // Start GPS before the first await, preserving the iOS tap fast path.
       const fixPromise = !skipFix && !(needsChoice && !venueChoice) ? captureCheckinFix() : null
       // Refresh at the tap so a tab kept open cannot reuse an expired exemption.
@@ -188,7 +190,7 @@ export default function CheckinPage({ session }) {
       if (context.error && (!isSchemaMissing(context.error) || eventId)) throw context.error
       const active = context.data ?? []
       setVenues(active)
-      if (!eventId && (venueChoice !== null || (active.length > 0 && (exempt || active.some(v => v.exempt)))) && !venueChoice) {
+      if (!eventId && (venueChoice !== null || (active.length > 0 && (free || active.some(v => v.exempt)))) && !venueChoice) {
         setStatus('confirm'); return
       }
       const chosen = target ? active.find(v => v.id === target) : null
@@ -197,8 +199,8 @@ export default function CheckinPage({ session }) {
         throw new Error('Event check-in is not active. Ask a mentor to check the venue and event times.')
       }
       let geo
-      if (chosen?.exempt) geo = { ok: true, event: chosen }
-      else if (!target && exempt && (!active.length || venueChoice === 'shop')) geo = { ok: true }
+      if (chosen && (chosen.exempt || !LOCATION_REQUIRED)) geo = { ok: true, event: chosen }
+      else if (!target && free && (!active.length || venueChoice === 'shop')) geo = { ok: true }
       else if (!fixPromise) { setStatus('confirm'); return }
       else geo = matchCheckinVenue(await fixPromise, active, target, venueChoice === 'shop' && !eventId)
       if (!geo.ok) { setGeoReason(geo.reason); setStatus('geo'); return }
@@ -207,7 +209,7 @@ export default function CheckinPage({ session }) {
         if (r.error || r.via !== 'function') throw r.error || new Error('Event check-in is not set up yet.')
         recordLocalTap(deviceStore(), session.user.id, 'in'); setCompetition(geo.event.title)
         setEventType('in'); setEventTime(new Date()); setStatus('success')
-      } else { await insertEvent('in', !exempt); afterCheckin() }
+      } else { await insertEvent('in', LOCATION_REQUIRED ? !exempt : null); afterCheckin() }
       // A team meeting on now: the same scan logs present or late (0014).
       const m = await liveMeeting(supabase)
       if (m) {
@@ -530,7 +532,7 @@ export default function CheckinPage({ session }) {
         <p className="checkin-status">Tap to confirm your check-in</p>
         {eventId && <p className="checkin-loc">Competition · {venues.find(v => v.id === eventId)?.title || 'Event check-in is not active'}</p>}
         <p className="checkin-loc">{loc.replace(/-/g, ' ')}</p>
-        {!eventId && (venueChoice !== null || (venues.length > 0 && (exempt || venues.some(v => v.exempt)))) && <label className="checkin-venue">
+        {!eventId && (venueChoice !== null || (venues.length > 0 && (exempt || !LOCATION_REQUIRED || venues.some(v => v.exempt)))) && <label className="checkin-venue">
           Choose where you are checking in.
           <select aria-label="Check-in venue" value={venueChoice || ''} onChange={e => setVenueChoice(e.target.value)}>
             <option value="">Choose a venue</option>
@@ -540,7 +542,7 @@ export default function CheckinPage({ session }) {
         </label>}
         <button
           onClick={confirmCheckin}
-          disabled={acting || (!eventId && (venueChoice !== null || (venues.length > 0 && (exempt || venues.some(v => v.exempt)))) && !venueChoice)}
+          disabled={acting || (!eventId && (venueChoice !== null || (venues.length > 0 && (exempt || !LOCATION_REQUIRED || venues.some(v => v.exempt)))) && !venueChoice)}
           style={{ ...CONFIRM_BTN_STYLE, opacity: acting ? 0.6 : 1 }}
         >
           {acting ? 'Checking…' : 'Confirm check-in'}

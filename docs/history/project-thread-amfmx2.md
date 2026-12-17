@@ -24,3 +24,13 @@ Mr. Pina, 2026-12-16: "techman standing is misled. last two meeting times were n
 **Measured.** SQL harness: the new test 17/17, with 0048 (54/54) and 0044 (11/11) still green. Three permissive mutants (the `official` filter dropped, the staff check in the switch dropped, the trigger's staff test dropped) each turned the named rows red.
 
 **Not verified.** The live database until Migrate applies 0064; the schedule switch in a browser against the live app.
+
+## Check-in location turned off (0065)
+
+Mr. Pina, 2026-12-17: "Completely turn off geolocation for checking in for frc. too many issues".
+
+- `LOCATION_REQUIRED = false` in `src/geo.js`. `/checkin` and `/checkin-volunteer` skip the GPS fix entirely and check in from the Confirm tap. The location error screens stay in the code for the day the switch is turned back on.
+- `event_venue_checkin` (0065) no longer needs coordinates; the event window, the enabled venue, membership and the open-session guard still apply. During a competition, a generic tag shows the venue chooser to everyone.
+- New check-ins write `geo_ok` null, so the Verify hours geofence anomaly (which reads `geo_ok = false`) does not fire on them. The roster's per-member and per-event location exemptions are kept but now change nothing.
+- Measured: `test:checkin` 53/53 with the geofence steps rewritten (2 km away, permission denied and exempt all check in, 0 location requests counted on the page); frc-operations 299/299; 0065 test 7/7; 0051 test 76/76 both before and after 0065; 1930 unit tests.
+- Not verified: a real phone against production.

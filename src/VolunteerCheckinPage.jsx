@@ -3,7 +3,7 @@ import { useSearchParams, useLocation, useNavigate, Link } from 'react-router-do
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { recordAttendance } from './attendanceRecord'
-import { verifyAtFLL } from './geo'
+import { verifyAtFLL, LOCATION_REQUIRED } from './geo'
 import { DEFAULT_CATEGORY } from './categories'
 import {
   DUPLICATE_WINDOW_MS, ARRIVAL_HANDLED, isRevisit, nextNfcAction, statusWindowStartISO,
@@ -159,10 +159,12 @@ export default function VolunteerCheckinPage({ session }) {
     if (acting) return
     setActing(true)
     setStatus('loading')
-    setLoadingMsg('Checking location…')
+    setLoadingMsg(LOCATION_REQUIRED ? 'Checking location…' : null)
+    // Location off (geo.js): nobody is asked; geo_ok is written null, not checked.
+    const geoOk = LOCATION_REQUIRED ? !exempt : null
     try {
       // Exempt members skip the geofence entirely and check in directly.
-      if (!exempt) {
+      if (LOCATION_REQUIRED && !exempt) {
         const geo = await verifyAtFLL()
         if (!geo.ok) {
           setGeoReason(geo.reason)
@@ -173,7 +175,7 @@ export default function VolunteerCheckinPage({ session }) {
       // After 0014 one call closes the build session and opens this one;
       // before it, the two writes the page always made.
       let now
-      const sw = switched ? await switchToFll(supabase, { location: loc, geoOk: !exempt }) : { mode: 'none' }
+      const sw = switched ? await switchToFll(supabase, { location: loc, geoOk }) : { mode: 'none' }
       if (sw.mode === 'switch') {
         now = new Date()
         recordLocalTap(deviceStore(), session.user.id, 'in')
@@ -181,7 +183,7 @@ export default function VolunteerCheckinPage({ session }) {
         if (switched) await closeNormalSession()
         // geo_ok mirrors CheckinPage: true when the FLL fence was verified, false
         // when an exempt member skipped it.
-        now = await insertEvent('in', !exempt)
+        now = await insertEvent('in', geoOk)
       }
       setEventType('in')
       setEventTime(now)
