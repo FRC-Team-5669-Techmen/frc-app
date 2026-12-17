@@ -131,6 +131,25 @@ export function comingWeekWindow(now) {
   }
 }
 
+/**
+ * Weeks the Sunday post stays silent, keyed by the window's Monday.
+ *
+ * Mr. Pina, 2026-12-16: no automatic Discord posts over winter break ("We're
+ * not going to have another meeting until we get back to school"). An empty
+ * week normally still posts, so silence is not mistaken for a failed job; a
+ * week listed here is silent on purpose, and the handler says so in its 200.
+ * Add a break's Mondays here; remove nothing that has passed (it is history).
+ */
+export const QUIET_WEEKS = new Map([
+  ['2026-12-21', 'winter break'],
+  ['2026-12-28', 'winter break'],
+])
+
+/** The reason a week is quiet, or null when it posts as usual. */
+export function quietWeekReason(monday) {
+  return QUIET_WEEKS.get(monday) ?? null
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Subteam attribution
 //

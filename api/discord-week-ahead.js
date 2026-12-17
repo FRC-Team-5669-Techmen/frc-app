@@ -31,7 +31,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
-import { comingWeekWindow, isSundayInLA, renderWeekAhead } from './_lib/weekAhead.js'
+import { comingWeekWindow, isSundayInLA, quietWeekReason, renderWeekAhead } from './_lib/weekAhead.js'
 
 /**
  * Strip any secret value out of a string before it is logged or returned.
@@ -99,6 +99,17 @@ export default async function handler(req, res) {
   }
 
   const window = comingWeekWindow(now)
+
+  const quiet = quietWeekReason(window.monday)
+  if (quiet) {
+    res.status(200).json({
+      ok: true,
+      posted: false,
+      week: { monday: window.monday, sunday: window.sunday },
+      reason: `quiet week (${quiet}), no post on purpose`,
+    })
+    return
+  }
 
   // Server-side credential: SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY.
   // public.events is `select to authenticated using (true)` with no anon
