@@ -80,7 +80,7 @@ export async function resolveMember(ctx, q) {
 export async function resolveEvent(ctx, q) {
   const s = String(q ?? '').trim()
   if (UUID.test(s)) {
-    const r = await ctx.backend.select(ctx.session, { table: 'events', columns: ['id', 'title', 'kind', 'starts_at', 'ends_at', 'location'], eq: { id: s }, limit: 1 })
+    const r = await ctx.backend.select(ctx.session, { table: 'events', columns: ['id', 'title', 'kind', 'starts_at', 'ends_at', 'location', 'notes', 'rsvp_enabled', 'capacity', 'mandatory'], eq: { id: s }, limit: 1 })
     if (r.error) return { status: 'refused', message: r.error.message }
     return r.data[0] ? { event: r.data[0] } : { status: 'not_found', message: 'No event has that id.' }
   }
@@ -88,7 +88,7 @@ export async function resolveEvent(ctx, q) {
   const from = new Date(laMidnightMs(addDays(today, -30))).toISOString()
   const to = new Date(laMidnightMs(addDays(today, 90))).toISOString()
   const r = await ctx.backend.select(ctx.session, {
-    table: 'events', columns: ['id', 'title', 'kind', 'starts_at', 'ends_at', 'location'],
+    table: 'events', columns: ['id', 'title', 'kind', 'starts_at', 'ends_at', 'location', 'notes', 'rsvp_enabled', 'capacity', 'mandatory'],
     gte: { starts_at: from }, lte: { starts_at: to }, order: [['starts_at', 'asc']], limit: 500,
   })
   if (r.error) return { status: 'refused', message: r.error.message }

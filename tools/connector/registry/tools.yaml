@@ -143,6 +143,9 @@ create_event:
     end: {type: string, describe: "When it ends, YYYY-MM-DD HH:MM, Los Angeles time", required: true}
     location: {type: string, describe: "Where it is"}
     notes: {type: string, describe: "Notes shown on the event"}
+    mandatory: {type: boolean, describe: "true when every member must attend (the event shows as mandatory)"}
+    rsvp: {type: boolean, describe: "true to ask members for going, maybe or not going"}
+    capacity: {type: integer, describe: "Most members who can sign up, when there is a limit"}
   map:
     p_title: $args.title
     p_kind: $args.kind
@@ -150,6 +153,29 @@ create_event:
     p_ends_at: $la.end
     p_location: $args.location
     p_notes: $args.notes
+    p_mandatory: $args.mandatory
+    p_rsvp_enabled: $args.rsvp
+    p_capacity: $args.capacity
+
+set_event_mandatory:
+  describe: Mark an event on the schedule mandatory, or not mandatory. Everything else about the event stays as it is.
+  say: ["make Saturday's build mandatory", "the kickoff meeting is mandatory", "make the outreach event optional", "that meeting is not mandatory anymore"]
+  kind: function
+  function: schedule_update_event
+  args:
+    event: {type: string, describe: "The event (a title, a date, or its id)", required: true, resolve: event}
+    mandatory: {type: boolean, describe: "true for mandatory, false for optional", required: true}
+  map:
+    p_event: $resolved.event.id
+    p_title: $resolved.event.title
+    p_kind: $resolved.event.kind
+    p_starts_at: $resolved.event.starts_at
+    p_ends_at: $resolved.event.ends_at
+    p_location: $resolved.event.location
+    p_notes: $resolved.event.notes
+    p_rsvp_enabled: $resolved.event.rsvp_enabled
+    p_capacity: $resolved.event.capacity
+    p_mandatory: $args.mandatory
 
 event_signups:
   describe: Who said going, maybe or not going to an event.
