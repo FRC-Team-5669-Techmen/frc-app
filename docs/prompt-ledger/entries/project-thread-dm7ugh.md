@@ -6,3 +6,4 @@
 - Status: complete
 - Branch: main (solo mode, decision 05)
 - 2026-12-19 follow-up (coordinator: find why the 10 PM auto-close did not run): 0067_auto_close_check.sql reports the live pg_cron job and its runs as NOTICE lines in the Migrate log and schedules the job only if it is missing. Migration permitted: yes, 0067.
+- 2026-12-19 fix: 0067 showed the function and job were never installed live. 0068_auto_close_installed.sql and its test install and schedule it. Migration permitted: yes, 0068.
