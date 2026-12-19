@@ -189,6 +189,11 @@ export default function VolunteerCheckinPage({ session }) {
       setEventTime(now)
       setStatus('success')
     } catch (err) {
+      // 22023 here is the server saying a session is ALREADY open (a double tag
+      // tap, or a retry after Wi-Fi dropped the first answer). Show the truth
+      // instead of a FAULT, as CheckinPage does; the re-read writes nothing.
+      // A session left open from an earlier day no longer refuses (0066).
+      if (err?.code === '22023') { setActing(false); await arrive({ revisit: true }); return }
       console.error(err)
       setFault(err?.code || err?.message || null)
       setStatus('error')
