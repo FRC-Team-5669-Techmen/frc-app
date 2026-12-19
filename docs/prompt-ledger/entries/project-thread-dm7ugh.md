@@ -5,3 +5,4 @@
 - Migration permitted: yes, 0066 (next free number on origin/main fa4a043).
 - Status: complete
 - Branch: main (solo mode, decision 05)
+- 2026-12-19 follow-up (coordinator: find why the 10 PM auto-close did not run): 0067_auto_close_check.sql reports the live pg_cron job and its runs as NOTICE lines in the Migrate log and schedules the job only if it is missing. Migration permitted: yes, 0067.
