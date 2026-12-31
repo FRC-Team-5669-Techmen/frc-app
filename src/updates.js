@@ -9,6 +9,11 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2026-12-31', title: 'Check-in on weak Wi-Fi', items: [
+    'The check-in tag now tries again by itself when the Wi-Fi drops for a moment.',
+    'If your phone has no connection, the screen says No signal and what to do. Try again checks where you stand first, so you never check in twice.',
+    'The sign-in screen names the right school account: @boscotech.net for students, @boscotech.edu for staff.',
+  ] },
   { date: '2026-12-07', title: 'Robot design calculators', route: '/robot/calc', items: [
     'Robot now has Design calculators: motor curves, drivetrain speed and wheel slip, arm, elevator and climber, shooter spin-up and recovery, intake roller, and belt and chain center distance.',
     'Every calculator starts on our 2026 robot. Move a slider and the chart moves with it.',

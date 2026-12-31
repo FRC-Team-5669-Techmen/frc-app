@@ -123,8 +123,8 @@ describe('check-in live regions (audit items 13 and 31)', () => {
 
     test(`${file}: the fault line carries the error code and the mentor sentence`, () => {
       const text = src(file)
-      expect(text).toMatch(/setFault\(err\?\.code \|\| err\?\.message \|\| null\)/g)
-      expect(text.match(/setFault\(err\?\.code/g)).toHaveLength(text.match(/setStatus\('error'\)/g).length)
+      expect(text).toMatch(/setFault\(isDropped\(err\) \? DROPPED_FAULT : err\?\.code \|\| err\?\.message \|\| null\)/g)
+      expect(text.match(/setFault\(isDropped\(err\)/g)).toHaveLength(text.match(/setStatus\('error'\)/g).length)
       expect(text).toContain("${fault ? ` (${fault})` : ''}. Try again. If it happens again, show this screen to a mentor.")
     })
   }

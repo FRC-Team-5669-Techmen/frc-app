@@ -5,6 +5,7 @@ import { writeVia } from './writeVia'
 import { recordAttendance } from './attendanceRecord'
 import { captureCheckinFix, matchCheckinVenue, LOCATION_REQUIRED } from './geo'
 import { isSchemaMissing } from './schemaMissing'
+import { retryRead, isDropped, DROPPED_FAULT, NO_SIGNAL } from './readRetry'
 import { DEFAULT_CATEGORY } from './categories'
 import {
   DUPLICATE_WINDOW_MS, ARRIVAL_HANDLED, isRevisit, nextNfcAction, statusWindowStartISO,
@@ -162,7 +163,7 @@ export default function CheckinPage({ session }) {
       await insertEvent('out')
     } catch (err) {
       console.error(err)
-      setFault(err?.code || err?.message || null)
+      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
       setStatus('error')
     } finally {
       setActing(false)
@@ -186,9 +187,10 @@ export default function CheckinPage({ session }) {
       // Start GPS before the first await, preserving the iOS tap fast path.
       const fixPromise = !skipFix && !(needsChoice && !venueChoice) ? captureCheckinFix() : null
       // Refresh at the tap so a tab kept open cannot reuse an expired exemption.
-      const context = await supabase.rpc('my_event_checkin_venues')
-      if (context.error && (!isSchemaMissing(context.error) || eventId)) throw context.error
-      const active = context.data ?? []
+      const context = await retryRead(() => supabase.rpc('my_event_checkin_venues'))
+      if (context.error && !isSchemaMissing(context.error) && target) throw context.error
+      // The list from the arrival stands in when the refresh fails.
+      const active = context.data ?? (isSchemaMissing(context.error) ? [] : venues)
       setVenues(active)
       if (!eventId && (venueChoice !== null || (active.length > 0 && (free || active.some(v => v.exempt)))) && !venueChoice) {
         setStatus('confirm'); return
@@ -223,7 +225,7 @@ export default function CheckinPage({ session }) {
       // (season-day drill, ledger 0044). The re-read writes nothing.
       if (err?.code === '22023') { setActing(false); await arrive({ revisit: true }); return }
       console.error(err)
-      setFault(err?.code || err?.message || null)
+      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
       setStatus('error')
     } finally {
       setActing(false)
@@ -257,7 +259,7 @@ export default function CheckinPage({ session }) {
   // writes anything, the meeting check-in included.
   async function openSession(next, fresh) {
     const uid = session.user.id
-    const so = await loadMySignout(supabase, uid)
+    const so = await retryRead(() => loadMySignout(supabase, uid))
     if (!mounted.current) return
     if (so.legacy) {
       if (fresh) { await insertEvent('out'); return }
@@ -371,20 +373,22 @@ export default function CheckinPage({ session }) {
         .single()
       setExempt(prof?.geofence_exempt === true)
 
-      const context = await supabase.rpc('my_event_checkin_venues')
-      if (context.error && (!isSchemaMissing(context.error) || eventId)) throw context.error
+      // Only a competition tag needs the venue list. A failed read must not stop
+      // an ordinary shop check-in, so it leaves the list empty.
+      const context = await retryRead(() => supabase.rpc('my_event_checkin_venues'))
+      if (context.error && eventId) throw context.error
       setVenues(context.data ?? [])
 
       // The newest event inside the window the rule can count. A failed read is
       // passed on as null, which the rule answers as 'unknown' -- never as "not
       // checked in", which is what used to put a member on the check-in screen.
-      const { data: recent, error: readErr } = await supabase
+      const { data: recent, error: readErr } = await retryRead(() => supabase
         .from('attendance_events')
         .select('type, event_time')
         .eq('user_id', session.user.id)
         .gte('event_time', statusWindowStartISO())
         .order('event_time', { ascending: false })
-        .limit(1)
+        .limit(1))
 
       const next = nextNfcAction(readErr ? null : (recent ?? []), Date.now(), {
         revisit: revisit || handled.current,
@@ -430,7 +434,7 @@ export default function CheckinPage({ session }) {
       }
     } catch (err) {
       console.error(err)
-      setFault(err?.code || err?.message || null)
+      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
       setStatus('error')
     } finally {
       busy.current = false
@@ -498,7 +502,7 @@ export default function CheckinPage({ session }) {
       ? (geoReason === 'ambiguous' ? { heading: 'Choose the event', detail: "Two event venues overlap. Ask a mentor for this event's check-in link." } : (eventId || venues.length) && geoReason === 'range' ? { heading: 'Outside the venue', detail: 'Move within 150 m of your event venue, then confirm again.' } : (GEO_MESSAGES[geoReason] ?? GEO_MESSAGES.error))
       : status === 'unknown'
         ? { heading: 'Status unavailable', detail: 'Could not read your check-in status, so nothing was recorded. Check your connection and try again.' }
-        : { heading: 'System fault', detail: `Could not record your attendance${fault ? ` (${fault})` : ''}. Try again. If it happens again, show this screen to a mentor.` }
+        : fault === DROPPED_FAULT ? NO_SIGNAL : { heading: 'System fault', detail: `Could not record your attendance${fault ? ` (${fault})` : ''}. Try again. If it happens again, show this screen to a mentor.` }
     return (
       <div className="checkin-wrap checkin-fault">
         <CheckinHeader tag="FAULT" />

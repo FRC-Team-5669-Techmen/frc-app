@@ -10,6 +10,7 @@ import {
   readLocalTap, receiptHolds, recordLocalTap, whenForeground,
 } from './attendanceState'
 import { loadMySignout, insertOutWithNote, switchToFll } from './signout'
+import { retryRead, isDropped, DROPPED_FAULT, NO_SIGNAL } from './readRetry'
 import SignoutForm from './SignoutForm'
 import './CheckinPage.css'
 
@@ -135,7 +136,7 @@ export default function VolunteerCheckinPage({ session }) {
       setStatus('success')
     } catch (err) {
       console.error(err)
-      setFault(err?.code || err?.message || null)
+      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
       setStatus('error')
     } finally {
       setActing(false)
@@ -195,7 +196,7 @@ export default function VolunteerCheckinPage({ session }) {
       // A session left open from an earlier day no longer refuses (0066).
       if (err?.code === '22023') { setActing(false); await arrive({ revisit: true }); return }
       console.error(err)
-      setFault(err?.code || err?.message || null)
+      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
       setStatus('error')
     } finally {
       setActing(false)
@@ -205,7 +206,7 @@ export default function VolunteerCheckinPage({ session }) {
   // FLL sessions sign out directly (no approval), with the note (0014). Before
   // 0014 the tap checks out exactly as it always has.
   async function openFllSession(next, fresh) {
-    const so = await loadMySignout(supabase, session.user.id)
+    const so = await retryRead(() => loadMySignout(supabase, session.user.id))
     if (!mounted.current) return
     setSince(next.status.since)
     if (!so.legacy) { setSoError(null); setStatus('signout'); return }
@@ -262,13 +263,13 @@ export default function VolunteerCheckinPage({ session }) {
       setExempt(prof?.geofence_exempt === true)
 
       // A failed read is passed on as null: 'unknown', never "not checked in".
-      const { data: recent, error: readErr } = await supabase
+      const { data: recent, error: readErr } = await retryRead(() => supabase
         .from('attendance_events')
         .select('type, category, event_time')
         .eq('user_id', session.user.id)
         .gte('event_time', statusWindowStartISO())
         .order('event_time', { ascending: false })
-        .limit(1)
+        .limit(1))
 
       const next = nextNfcAction(readErr ? null : (recent ?? []), Date.now(), {
         category: CATEGORY,
@@ -304,7 +305,7 @@ export default function VolunteerCheckinPage({ session }) {
       } else if (next.action === 'switch') {
         // Once approvals exist, finish that session with its note and approval
         // before starting FLL. Keep the pre-0014 path for uninstalled schema.
-        const so = await loadMySignout(supabase, session.user.id)
+        const so = await retryRead(() => loadMySignout(supabase, session.user.id))
         if (!mounted.current) return
         setSwitched(so.legacy)
         setStatus(so.legacy ? 'confirm' : 'build-open')
@@ -316,7 +317,7 @@ export default function VolunteerCheckinPage({ session }) {
       }
     } catch (err) {
       console.error(err)
-      setFault(err?.code || err?.message || null)
+      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
       setStatus('error')
     } finally {
       busy.current = false
@@ -380,7 +381,7 @@ export default function VolunteerCheckinPage({ session }) {
       ? (GEO_MESSAGES[geoReason] ?? GEO_MESSAGES.error)
       : status === 'unknown'
         ? { heading: 'Status unavailable', detail: 'Could not read your check-in status, so nothing was recorded. Check your connection and try again.' }
-        : { heading: 'System fault', detail: `Could not record your volunteer attendance${fault ? ` (${fault})` : ''}. Try again. If it happens again, show this screen to a mentor.` }
+        : fault === DROPPED_FAULT ? NO_SIGNAL : { heading: 'System fault', detail: `Could not record your volunteer attendance${fault ? ` (${fault})` : ''}. Try again. If it happens again, show this screen to a mentor.` }
     return (
       <div className="checkin-wrap checkin-fault">
         <CheckinHeader tag="FAULT" />

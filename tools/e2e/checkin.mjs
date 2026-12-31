@@ -2,7 +2,8 @@
 /**
  * The standing check-in / check-out end-to-end test (npm run test:checkin).
  *
- *   node tools/e2e/checkin.mjs [--port 5401] [--keep-server] [--verbose]
+ *   node tools/e2e/checkin.mjs [--port 5401] [--widths 375,1440] [--keep-server] [--verbose]
+ *   (one width per port, side by side, halves the wait; no flag runs both)
  *
  * Boots `vite --mode fixture` (or reuses a fixture server already on the
  * port), launches the container's Chromium in America/Los_Angeles, and at two
@@ -51,6 +52,8 @@ const PORT = Number(flag(args, 'port', process.env.FIXTURE_PORT || 5401));
 const VERBOSE = !!flag(args, 'verbose', false);
 // --only M runs just the midnight presence step (its own context per width).
 const ONLY = flag(args, 'only', null);
+const WIDTHS = String(flag(args, 'widths', '375,1440')).split(',').map((w) => VIEWPORTS[w]);
+const WIDTH_LABEL = WIDTHS.map((v) => v.name).join(' and ');
 const OUT = ensureDir(path.join(REPO, 'artifacts', 'e2e'));
 
 // Fixture personas (src/dev/fixture/personas.js).
@@ -89,7 +92,7 @@ const STORE_KEY = '__fx_db';
 // Console errors this run expects and names, never a blanket pattern. Empty:
 // the check-in paths log nothing on the happy path or on a geofence refusal.
 // S1's control injects one dropped connection on purpose; the page logs it.
-const EXPECTED_CONSOLE = [/S1 control: Failed to fetch/];
+const EXPECTED_CONSOLE = [/S1 control:/, /my_event_checkin_venues\(\) in the schema cache/];
 
 const results = [];
 const log = (...m) => { if (VERBOSE) console.log(...m); };
@@ -105,7 +108,7 @@ async function main() {
   const server = await startFixtureServer({ port: PORT, quiet: !VERBOSE });
   const browser = await launchBrowser();
   try {
-    for (const vp of [VIEWPORTS[375], VIEWPORTS[1440]]) {
+    for (const vp of WIDTHS) {
       if (ONLY !== 'M') await runViewport(browser, server.origin, vp);
       await runMidnight(browser, server.origin, vp);
     }
@@ -119,7 +122,7 @@ async function main() {
   for (const r of results) {
     if (!r.ok || VERBOSE) console.log(`${r.ok ? 'PASS' : 'FAIL'} [${r.vp}] ${r.id} ${r.name}${r.ok ? '' : `\n     ${r.detail}`}`);
   }
-  console.log(`checkin e2e: ${passed}/${results.length} passed (375 and 1440)`);
+  console.log(`checkin e2e: ${passed}/${results.length} passed (${WIDTH_LABEL})`);
   process.exit(passed === results.length && results.length > 0 ? 0 : 1);
 }
 
@@ -911,8 +914,8 @@ async function runViewport(browser, origin, vp) {
   //     reaches the server after the session is already open, and the server
   //     answers 22023. The member is checked in, so the page re-reads and shows
   //     the open session (0 writes from this tab), never SYSTEM FAULT. Control:
-  //     the same press answered by a dropped connection still shows the fault.
-  await step('S1-already-open-retry', 'a check-in the server says is already open shows the session, not FAULT (0 writes); a dropped connection still reads FAULT', async () => {
+  //     a refusal still shows the fault, and a dropped connection reads No signal.
+  await step('S1-already-open-retry', 'a check-in the server says is already open shows the session, not FAULT (0 writes); a dropped connection reads No signal; a refusal still reads FAULT', async () => {
     await ensureOut(STUDENT);
     await tick();
     await newTab(SHOP_TAG);
@@ -934,8 +937,40 @@ async function runViewport(browser, origin, vp) {
     await waitText('Tap to confirm your check-in');
     await page.evaluate(() => window.__fx.failNext('attendance_record', { error: { code: '', message: 'TypeError: S1 control: Failed to fetch' } }));
     await press(confirmButton());
+    await waitText('No signal');
+    assert((await page.getByText('System fault').count()) === 0, 'a dropped connection still reads System fault');
+    await ensureOut(STUDENT);
+    await tick();
+    await newTab(SHOP_TAG);
+    await waitText('Tap to confirm your check-in');
+    await page.evaluate(() => window.__fx.failNext('attendance_record', { error: { code: '42501', message: 'S1 control: refused' } }));
+    await press(confirmButton());
     await waitText('System fault');
-    return 'already open: "ALREADY IN" receipt, 0 System fault, 0 writes; dropped connection: System fault (control)';
+    return 'already open: "ALREADY IN" receipt, 0 System fault, 0 writes; dropped connection: No signal; a refusal: System fault (control)';
+  });
+
+  // S2. The competition venue list is a side read. When it fails, a shop
+  //     check-in still goes through; control: a competition link, which
+  //     needs the list, stops and writes nothing.
+  await step('S2-venue-read-fails', 'a failed venue read does not stop a shop check-in (1 IN); a competition link still refuses (0 writes)', async () => {
+    const failVenues = () => page.evaluate(() => window.__fx.failNext('my_event_checkin_venues', { error: { code: '57014', message: 'S2 control: canceling statement due to statement timeout' } }));
+    await ensureOut(STUDENT);
+    await tick();
+    await newTab(SHOP_TAG);
+    await waitText('Tap to confirm your check-in');
+    const before = await count(STUDENT);
+    await failVenues();
+    await press(confirmButton());
+    await waitText('CHECKED IN');
+    await settle();
+    assert((await count(STUDENT)) === before + 1, `the shop check-in wrote ${(await count(STUDENT)) - before}`);
+    await ensureOut(STUDENT);
+    await tick();
+    const base = await count(STUDENT);
+    await newTab('/checkin?event=00000000-0000-4000-8000-0000000000e9');
+    await waitText('System fault');
+    assert((await count(STUDENT)) === base, `the competition link wrote ${(await count(STUDENT)) - base}`);
+    return 'shop: 1 IN with the venue read failing; competition link: 0 writes (control)';
   });
 
   // g. Signed out: bounced to /login with the pending check-in saved. Control:
@@ -1095,6 +1130,6 @@ async function runMidnight(browser, origin, vp) {
 
 main().catch((e) => {
   console.error(e);
-  console.log(`checkin e2e: 0/${results.length || 1} passed (375 and 1440)`);
+  console.log(`checkin e2e: 0/${results.length || 1} passed (${WIDTH_LABEL})`);
   process.exit(1);
 });
