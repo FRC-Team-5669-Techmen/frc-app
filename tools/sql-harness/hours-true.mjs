@@ -195,7 +195,7 @@ async function checkHistories() {
   const expected = new Map(), scans = [], reviews = []
   for (const h of histories()) {
     const user_id = randomUUID()
-    expected.set(user_id,Math.round(h.frc*100)/100)
+    expected.set(user_id,{frc:Math.round(h.frc*100)/100, volunteer:h.total-h.frc})
     const ids = new Map(h.events.map(e => [e.id, randomUUID()]))
     for (const e of h.events) scans.push({...e, user_id, id:ids.get(e.id)})
     for (const r of h.reviews) reviews.push({ user_id, status:r.status,
@@ -209,9 +209,13 @@ async function checkHistories() {
     order by event_time`,[JSON.stringify(scans)])
   await q(`insert into session_reviews(user_id,checkin_id,checkout_id,status)
     select * from jsonb_to_recordset($1) as r(user_id uuid,checkin_id uuid,checkout_id uuid,status text)`,[JSON.stringify(reviews)])
-  const totals = await q(`select id,_member_hours(id,'2027-01-01 00:00-08','2027-04-01 00:00-07') as h
+  const totals = await q(`select id,_member_hours(id,'2027-01-01 00:00-08','2027-04-01 00:00-07') as h,
+      _volunteer_hours(id,'2027-01-01') as volunteer
     from unnest($1::uuid[]) id`,[ids])
   assert.equal(totals.length,250)
-  for (const {id,h} of totals) assert.equal(Number(h),expected.get(id))
-  console.log('PASS 250 randomized FRC histories, scans',scans.length,'reviews',reviews.length)
+  for (const {id,h,volunteer} of totals) {
+    assert.equal(Number(h),expected.get(id).frc)
+    assert.ok(Math.abs(Number(volunteer)-expected.get(id).volunteer)<1e-8)
+  }
+  console.log('PASS 250 randomized FRC and volunteer histories, scans',scans.length,'reviews',reviews.length)
 }
