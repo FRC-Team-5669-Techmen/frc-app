@@ -77,7 +77,7 @@ export default function ParentHomePage({ session }) {
     // session open across LA midnight reads present here as it does on the
     // student's own tile.
     const recent = await Promise.all([
-      withSessionPauses((pauseFields) => supabase.from('attendance_events').select("user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
+      withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
       supabase.from('profiles').select('id, full_name, nickname').eq('status', 'active').eq('approved', true),
     ])
     if (recent.some(r => r.error)) { setFailed(true); return }

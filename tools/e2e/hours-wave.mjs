@@ -137,6 +137,19 @@ try {
   const count = await page.evaluate(id=>window.__fx.rows('attendance_events').filter(e=>e.user_id===id).length,IDS.student)
   assert.equal(count,1,'A stale pulse must not replace the original IN')
   console.log('PASS stale pulse')
+  // Exact timestamp ties use the same ID order as SQL. Force the first
+  // row returned by the unsorted board read to be the older IN.
+  await page.evaluate(id=>{
+    const fx=window.__fx
+    fx.db.attendance_events=['in','out'].map((type,i)=>({
+      id:'80000000-0000-4000-8000-00000000000'+i,user_id:id,
+      type, event_time:'2027-01-09T18:50:00Z',category:'build'
+    }))
+    fx.save()
+  },IDS.student)
+  await page.reload()
+  assert.equal(await page.textContent('.pb-count-now'),'0','Board must agree with the ledger on a tie')
+  console.log('PASS exact timestamp tie on the board')
 } finally {
   await browser.close()
   await server.stop()

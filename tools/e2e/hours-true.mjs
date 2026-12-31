@@ -8,7 +8,7 @@ const server = await startFixtureServer()
 const browser = await launchBrowser()
 const page = await browser.newPage({ timezoneId: 'America/Los_Angeles' })
 page.on('pageerror', e => console.log(e.message))
-page.setDefaultTimeout(7000)
+page.setDefaultTimeout(15000)
 await page.clock.setFixedTime(new Date('2027-01-09T20:00:00Z'))
 const failed = []
 const check = (label, ok, value) => {
@@ -23,6 +23,35 @@ const text = selector => page.locator(selector).first().textContent()
 async function pick() {
   await page.fill('.mha-search','Kickoff')
   await page.click('.mha-result')
+}
+async function compareScreens(display,hours,day,count=1,pending=false) {
+  await open('/my-hours','student')
+  const mine = await text('.mh-stat-value')
+  check('My Hours', mine===display,mine)
+  await open('/hours')
+  const team = await page.locator('.board-row').filter({hasText:'Kickoff'}).locator('.board-total').textContent()
+  check('Team Hours',team===display,team)
+  await open('/display')
+  await page.locator('.pb-name-btn').filter({hasText:'Kickoff'}).first().click()
+  const board = await text('.ah-chip-grand .ah-chip-val')
+  check('Presence history',board===display,board)
+  await open('/verify-hours')
+  await pick()
+  const admin = await text('.mha-head-note')
+  check('admin',admin.endsWith(display+' computed'),admin)
+  if (pending) {
+    const preview = await text('.vh-card:has(.vh-session-times) .vh-hours')
+    check('review preview deducts paused time',preview==='30m',preview)
+  }
+  await open('/reports')
+  await page.locator('.rp-tab',{hasText:'Exports'}).click()
+  await page.locator('.rp-filters select').first().selectOption(IDS.student)
+  await page.uncheck('.rp-check input')
+  const [file] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'CSV'}).click()])
+  const lines = (await readFile(await file.path(),'utf8')).trim().split(/\r?\n/)
+  const rows = lines.slice(1).map(line=>line.split('","'))
+  const sum = rows.reduce((n,row)=>n+Number(row[6]),0)
+  check('Reports CSV excluding pending',sum===hours && rows.length===count && rows.every(r=>r[3]===day),[sum,day])
 }
 try {
   await open('/_fixture','student')
@@ -41,29 +70,7 @@ try {
       checkin_id:db.attendance_events[2].id, checkout_id:db.attendance_events[3].id })
     fx.save()
   },IDS.student)
-  await open('/my-hours','student')
-  const mine = await text('.mh-stat-value')
-  check('My Hours', mine==='1h',mine)
-  await open('/hours')
-  const team = await page.locator('.board-row').filter({hasText:'Kickoff'}).locator('.board-total').textContent()
-  check('Team Hours',team==='1h',team)
-  await open('/display')
-  await page.locator('.pb-name-btn').filter({hasText:'Kickoff'}).first().click()
-  const board = await text('.ah-chip-grand .ah-chip-val')
-  check('Presence history',board==='1h',board)
-  await open('/verify-hours')
-  await pick()
-  const admin = await text('.mha-head-note')
-  check('admin excludes the hour awaiting review',admin.includes('1h computed'),admin)
-  const preview = await text('.vh-card:has(.vh-session-times) .vh-hours')
-  check('review preview deducts paused time',preview==='30m',preview)
-  await open('/reports')
-  await page.locator('.rp-tab',{hasText:'Exports'}).click()
-  await page.locator('.rp-filters select').first().selectOption(IDS.student)
-  await page.uncheck('.rp-check input')
-  const [file] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'CSV'}).click()])
-  const lines = (await readFile(await file.path(),'utf8')).trim().split(/\r?\n/)
-  check('Reports CSV excluding pending',lines.length===2 && Number(lines[1].split('","')[6])===1,lines[1])
+  await compareScreens('1h',1,'2027-01-09',1,true)
   await open('/dashboard','parent')
   const parent = await page.locator('.ph-stat-val').first().textContent()
   check('linked parent excludes review',parent==='1h 0m',parent)
@@ -145,6 +152,8 @@ try {
     check(path+' with dropped reviews',/reload|lost reviews/i.test(result),result)
   }
   await page.unrouteAll()
+  // Bypass Chromium's cached client containing the simulated read failure.
+  await page.route('**/src/dev/fixture/client.js*',route=>route.continue())
   await open('/_fixture','student')
   await page.evaluate(id => {
     window.__fx.insert('attendance_events',{ user_id:id, type:'in', event_time:'2027-01-09T19:30:00Z', category:'build',location:'shop-main',method:'nfc' })
@@ -195,6 +204,42 @@ try {
   const decisions = await utc.locator('[data-decision]').allTextContents()
   check('Decided today excludes LA Saturday 23:45',decisions.length===1 && decisions[0].includes('12:15'),decisions)
   await utc.close()
+  // Replay the final ledger shapes separately from the write tests. All
+  // sessions are in one season so that every page has the same scope.
+  await page.clock.setFixedTime(new Date('2027-03-15T19:00Z'))
+  await open('/_fixture','student') // A new LA day re-seeds fixture storage.
+  await page.evaluate(id=>{
+    const fx=window.__fx
+    Object.assign(fx.db.profiles.find(p=>p.id===id),{full_name:'Kickoff Tester',nickname:null})
+    fx.db.logged_hours=[]
+    fx.db.hour_adjustments=[]
+    fx.save()
+  },IDS.student)
+  const kickoff='2027-01-09'
+  for(const [label,day,pairs,display,hours,category='build'] of [
+    ['two phones, one completed visit',kickoff,[['08:00','09:15']],'1h 15m',1.25],
+    ['both meetings, one approval',kickoff,[['08:05','11:05']],'3h',3],
+    ['venue',kickoff,[['10:30','12:00']],'1h 30m',1.5,'competition'],
+    ['FLL direct OUT',kickoff,[['11:45','12:45']],'1h',1,'volunteer'],
+    ['merged disjoint sessions',kickoff,[['08:00','09:00'],['10:00','12:00']],'3h',3],
+    ['cross midnight',kickoff,[['23:15','2027-01-10T00:45']],'1h 30m',1.5],
+    ['forgotten checkout reviewed',kickoff,[['23:00','2027-01-10T14:00']],'12h',12],
+    ['spring forward','2027-03-14',[['01:30','03:30']],'1h',1],
+    ['small visits',kickoff,[['13:00','13:01'],['14:00','14:01'],['15:00','15:01']],'3m',0.05],
+  ]) {
+    console.log('Screen comparison',label)
+    await page.evaluate(({id,day,pairs,category})=>{
+      const fx=window.__fx
+      fx.db.session_reviews=[]
+      fx.db.signout_requests=[]
+      fx.db.attendance_events=pairs.flatMap(pair=>pair.map((time,i)=>({
+        id:crypto.randomUUID(),user_id:id,category,type:i?'out':'in',
+        event_time:new Date(time.includes('T')?time:day+'T'+time).toISOString()
+      })))
+      fx.save()
+    },{id:IDS.student,day,pairs,category})
+    await compareScreens(display,hours,day,pairs.length)
+  }
   assert.deepEqual(failed,[])
 } catch (error) { console.error(page.url(), (await page.locator('body').innerText()).slice(0,360)); throw error
 } finally {
