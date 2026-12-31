@@ -387,7 +387,7 @@ export default function CheckinPage({ session }) {
         .select('type, event_time')
         .eq('user_id', session.user.id)
         .gte('event_time', statusWindowStartISO())
-        .order('event_time', { ascending: false })
+        .order('event_time', { ascending: false }).order('id', { ascending: false })
         .limit(1))
 
       const next = nextNfcAction(readErr ? null : (recent ?? []), Date.now(), {

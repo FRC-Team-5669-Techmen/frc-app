@@ -17,7 +17,7 @@ export { laDateKey }
 // Angeles prints as September 29, so the letter named the day before each end
 // of the range the mentor picked; reading it back in UTC cannot shift it.
 const fmtDateLong = d => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-const round2 = n => Math.round(n * 100) / 100
+
 
 // Event-attribution choice: hours are tied to a calendar event by DATE/TIME
 // WINDOW, not an explicit link column — the check-in fast paths (NFC/kiosk/manual)
@@ -67,7 +67,7 @@ export function buildRows(nameById, attEvents, logged, excludedByMember, events 
         category: s.category,
         date: laDateKey(s.inTime),
         inTime: s.inTime, outTime: s.outTime,
-        hours: round2(s.ms / 3600000),
+        hours: s.ms / 3600000,
         wasCapped: s.wasCapped, manual: !!s.manual, open: s.open,
         review: !!(s.outId && excluded?.has(s.outId)),
         description: '',
@@ -86,7 +86,7 @@ export function buildRows(nameById, attEvents, logged, excludedByMember, events 
       category: loggedTypeToCategory(l.type),
       date: l.date,
       inTime: null, outTime: null,
-      hours: round2(parseFloat(l.hours) || 0),
+      hours: parseFloat(l.hours) || 0,
       wasCapped: false, manual: false, open: false, review: false,
       description: l.description || '',
     }
@@ -152,7 +152,7 @@ export function rowsToCsv(rows) {
       r.date,
       r.inTime ? csvTime(r.inTime) : '',
       r.open ? '(open)' : (r.outTime ? csvTime(r.outTime) : ''),
-      r.hours.toFixed(2),
+      r.hours,
       r.wasCapped ? 'yes' : '',
       r.manual ? 'yes' : '',
       r.review ? 'review' : '',

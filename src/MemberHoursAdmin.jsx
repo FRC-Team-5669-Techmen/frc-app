@@ -2,7 +2,7 @@ import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './supabase'
 import { displayName } from './names'
-import { CATEGORIES, categoryLabel, categoryColor, sessionsFromEvents, fmtHours, laDateKey } from './hoursUtils'
+import { CATEGORIES, categoryLabel, categoryColor, compareEvents, sessionsFromEvents, fmtHours, laDateKey } from './hoursUtils'
 import { DURATION_PRESETS, STEP_MINUTES, fmtSpanMins, stepMinutes, setPreset, endInstantMs, minutesFromInstant, resolveReadout } from './hoursResolve'
 import { fetchAllRows } from './fetchAllRows'
 import './MemberHoursAdmin.css'
@@ -24,7 +24,7 @@ import './MemberHoursAdmin.css'
 // field. sessionsFromEvents cannot answer this: it overwrites an open IN when a
 // second IN arrives, so the orphaned first IN produces no session at all.
 function unclosedInIds(events) {
-  const sorted = [...events].sort((a, b) => new Date(a.event_time) - new Date(b.event_time))
+  const sorted = [...events].sort(compareEvents)
   const ids = new Set()
   let openIn = null
   for (const e of sorted) {

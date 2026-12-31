@@ -8,6 +8,17 @@ import {
 // Re-export so the hours displays keep importing everything from one module.
 export { CATEGORIES, DEFAULT_CATEGORY, categoryLabel, categoryColor, loggedTypeToCategory, emptyBreakdown }
 
+// Match the database's (event_time, id) order. Date.parse truncates
+// Postgres timestamps to milliseconds, so compare the remainder on ties.
+function micros(time) {
+  return Number((String(time).match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0').slice(3, 6))
+}
+export function compareEvents(a, b) {
+  return Date.parse(a.event_time) - Date.parse(b.event_time)
+    || micros(a.event_time) - micros(b.event_time)
+    || (a.id && b.id ? a.id.localeCompare(b.id) : 0)
+}
+
 // ── Forgot-to-sign-out cap ──────────────────────────────────────────────────
 // Sessions are DERIVED (IN/OUT pairing), so we cap at derivation time rather
 // than writing synthetic events. A session is clamped to a maximum duration; a
@@ -67,7 +78,7 @@ function pauseAdjusted(cap, entry) {
 // event's manual_entry. An unmatched trailing 'in' is an open session counted up
 // to now (still live + uncapped while under the cap).
 export function sessionsFromEvents(events) {
-  const sorted = [...events].sort((a, b) => new Date(a.event_time) - new Date(b.event_time))
+  const sorted = [...events].sort(compareEvents)
   const sessions = []
   let openIn = null
   for (const e of sorted) {
@@ -146,7 +157,7 @@ export function fmtDuration(ms) {
 export function isCheckedIn(events) {
   if (!events?.length) return false
   return [...events]
-    .sort((a, b) => new Date(a.event_time) - new Date(b.event_time))
+    .sort(compareEvents)
     .at(-1)?.type === 'in'
 }
 

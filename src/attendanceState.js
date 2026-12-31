@@ -17,7 +17,7 @@
 // as an argument (a Storage, a Document), so it is tested in node and safe to
 // import from the NFC fast path.
 
-import { MAX_SESSION_MS, laDateKey } from './hoursUtils'
+import { MAX_SESSION_MS, laDateKey, compareEvents } from './hoursUtils'
 
 // A second tap inside this window is ignored rather than toggling back.
 export const DUPLICATE_WINDOW_MS = 60_000
@@ -41,7 +41,7 @@ export function latestEvent(events) {
   let bestMs = -Infinity
   for (const e of events ?? []) {
     const t = eventMs(e)
-    if (Number.isFinite(t) && t > bestMs) { best = e; bestMs = t }
+    if (Number.isFinite(t) && (t > bestMs || (t === bestMs && compareEvents(e, best) > 0))) { best = e; bestMs = t }
   }
   return best
 }

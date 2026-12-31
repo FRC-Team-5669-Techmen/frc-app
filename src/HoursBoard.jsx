@@ -369,14 +369,14 @@ export default function HoursBoard({ hasRole = () => false }) {
           csvTime(s.inTime), fmtLocation(s.inLoc),
           s.open ? '(open)' : csvTime(s.outTime),
           s.open ? '' : fmtLocation(s.outLoc),
-          (s.ms / 3600000).toFixed(2), flagged,
+          s.ms / 3600000, flagged,
         ].map(csv).join(','))
       }
     }
     for (const l of (allLogged ?? [])) {
       lines.push([
         nameById[l.member_id] || '—', categoryLabel(loggedTypeToCategory(l.type)), l.date,
-        '', '', '', '', (parseFloat(l.hours) || 0).toFixed(2), '',
+        '', '', '', '', parseFloat(l.hours) || 0, '',
       ].map(csv).join(','))
     }
     downloadCsv(lines, `techmen-hours-${todayLA()}.csv`)

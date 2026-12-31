@@ -75,6 +75,7 @@ export async function approveSignout(client, id) {
   if (error) throw error
   const row = Array.isArray(data) ? data[0] : data
   if (row?.status === 'withdrawn') throw { code: 'P0002', message: 'That session already ended. Ask again for the current session.' }
+  if (row?.status !== 'approved') throw { code: 'P0002', message: 'That request is no longer waiting for approval.' }
   return row
 }
 
