@@ -342,7 +342,9 @@ export default function CheckinPage({ session }) {
       setReturned(row.reason ?? '')
       setStatus('signout')
     } else {
-      setStatus('signout')
+      // Auto-close also withdraws a request. The request alone cannot tell
+      // us whether the member is still here.
+      await arrive({ revisit: true, receipt: 'pending' })
     }
   }
 
@@ -405,9 +407,11 @@ export default function CheckinPage({ session }) {
       if (!mounted.current) return
       // A receipt the re-read still agrees with stays up (attendanceState.receiptHolds).
       if (receipt && receiptHolds(next, receipt)) return
-      // The waiting screen came back and the session is closed: approved.
-      if (receipt === 'pending' && next.action !== 'unknown' && !next.status.checkedIn) {
-        await checkPending()
+      // A closed session may have been approved or automatically closed.
+      if (receipt === 'pending' && next.status.last?.type === 'out') {
+        setEventType('out')
+        setEventTime(new Date(next.status.last.event_time))
+        setStatus('success')
         return
       }
 

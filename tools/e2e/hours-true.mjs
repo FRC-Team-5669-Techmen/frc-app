@@ -78,6 +78,36 @@ try {
   check('linked parent excludes prior season',season==='1h 0m',season)
   await page.evaluate(() => { window.__fx.db.attendance_events.splice(4); window.__fx.save() })
   await open('/verify-hours')
+  // Delay only the first member's query until after the next one loads.
+  await page.waitForSelector('.mha-search')
+  await page.evaluate(() => {
+    const client=window.__fx.supabase, from=client.from
+    let first=true
+    client.from = table => {
+      const q=from(table)
+      if (first && table==='attendance_events') {
+        first=false
+        const range=q.range.bind(q)
+        q.range=async (...args)=>{
+          const res=await range(...args)
+          await new Promise(done=>{ window.releaseRead=done })
+          return res
+        }
+      }
+      return q
+    }
+  })
+  await pick()
+  await page.waitForFunction(()=>!!window.releaseRead)
+  await page.click('.mha-change')
+  await page.fill('.mha-search','Riley')
+  await page.click('.mha-result')
+  await page.waitForSelector('.mha-head-note')
+  await page.evaluate(()=>window.releaseRead())
+  await page.waitForTimeout(300)
+  const nextName = await text('.mha-head-note')
+  check('late result cannot replace selected member',nextName.includes('0 sessions'),nextName)
+  await page.click('.mha-change')
   await pick()
   await page.waitForSelector('.mha-head-note')
   await page.click('.vh-card:has(.vh-session-times) .vh-approve')
@@ -137,6 +167,18 @@ try {
   await page.getByText('Try again',{exact:true}).click()
   await page.waitForSelector('.checkin-pending')
   check('recovery re-reads without resubmitting',await page.evaluate(() => window.__fx.calls.filter(c => c.name==='request_signout').length===1),n)
+  // The fixture has no cron. Apply the exact OUT / review / withdrawal
+  // shape exercised by the disposable auto-close test, then poll the tag.
+  await page.clock.setFixedTime(new Date('2027-01-10T08:05:00Z'))
+  await page.evaluate(id => {
+    const fx=window.__fx, req=fx.rows('signout_requests')[0]
+    const out=fx.insert('attendance_events',{ user_id:id,type:'out',event_time:req.requested_at,method:'auto_close',location:'auto' })
+    fx.insert('session_reviews',{ user_id:id,checkin_id:req.in_event_id,checkout_id:out.id,status:'pending' })
+    fx.patch('signout_requests',{id:req.id},{status:'withdrawn',decided_at:new Date().toISOString()})
+  },IDS.student)
+  await page.getByText('Check again',{exact:true}).click()
+  const afterClose = await text('.checkin-checkout .checkin-status, .so-form, .checkin-idle .checkin-status')
+  check('no sign-out prompt after auto-close',/checked out|confirm your check-in/i.test(afterClose),afterClose.slice(0,60))
   // At noon after spring forward, LA midnight is still PST, even on a UTC device.
   const utc = await browser.newPage({timezoneId:'UTC'})
   await utc.clock.setFixedTime(new Date('2027-03-14T19:00Z'))
