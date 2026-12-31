@@ -37,8 +37,29 @@ try {
   })
   await p.close()
   p = await tap('/checkin')
+  await p.waitForSelector('.checkin-idle')
+  // The meeting lookup drops once. Its eventual write succeeds, but that
+  // answer drops too. A read must recover the original server mark.
+  await p.evaluate(()=>{
+    const client=window.__fx.supabase, from=client.from, rpc=client.rpc
+    window.meetingReads=0
+    window.meetingWrites=0
+    client.from=table=>{
+      const q=from(table)
+      if(table==='events' && ++window.meetingReads===1)
+        q.then=(ok,bad)=>Promise.resolve({data:null,error:{message:'Failed to fetch'}}).then(ok,bad)
+      return q
+    }
+    client.rpc=async (...args)=>{
+      const result=await rpc(...args)
+      if(args[0]!=='meeting_checkin') return result
+      window.meetingWrites++
+      return {data:null,error:{message:'Failed to fetch'}}
+    }
+  })
   await confirm(p)
-  await p.waitForSelector('.checkin-meeting')
+  await p.locator('.checkin-meeting',{hasText:'PRESENT'}).waitFor({timeout:6500})
+  assert.deepEqual(await p.evaluate(()=>[window.meetingReads,window.meetingWrites]),[2,1])
   assert.match(await p.textContent('.checkin-meeting'),/PRESENT/)
   await p.close()
   p = await tap('/checkin')

@@ -13,6 +13,7 @@
 // check out exactly as they always have.
 
 import { isSchemaMissing } from './schemaMissing'
+import { isDropped, retryRead } from './readRetry.js'
 import { recordAttendance } from './attendanceRecord.js'
 
 export const NOTE_MIN = 3
@@ -100,30 +101,39 @@ export async function returnSignout(client, id, reason) {
 // The team meeting on right now, if any (events.kind 'meeting').
 export async function liveMeeting(client, now = new Date()) {
   const iso = now.toISOString()
-  const { data, error } = await client.from('events')
+  const { data, error } = await retryRead(() => client.from('events')
     .select('id, title, starts_at, ends_at')
     .eq('kind', 'meeting')
     .lte('starts_at', iso)
     .gte('ends_at', iso)
     .order('starts_at', { ascending: true })
-    .limit(1)
+    .limit(1))
   if (error) return null
   return data?.[0] ?? null
 }
 
 // The member's check-in for that meeting, or null; legacy when 0014 is missing.
 export async function myMeetingCheckin(client, eventId, uid) {
-  const { data, error } = await client.from('meeting_checkins')
-    .select('status, scanned_at').eq('event_id', eventId).eq('member_id', uid).limit(1)
+  const { data, error } = await retryRead(() => client.from('meeting_checkins')
+    .select('status, scanned_at').eq('event_id', eventId).eq('member_id', uid).limit(1))
   if (error) return isSchemaMissing(error) ? { legacy: true } : null
   return data?.[0] ?? null
 }
 
 // -> { status: 'present' | 'late', scanned_at } | null (legacy or refused)
-export async function meetingCheckin(client, eventId) {
-  const { data, error } = await client.rpc('meeting_checkin', { p_event: eventId })
-  if (error) return null
-  return Array.isArray(data) ? data[0] ?? null : data
+export async function meetingCheckin(client, eventId, uid) {
+  try {
+    const { data, error } = await client.rpc('meeting_checkin', { p_event: eventId })
+    if (error) throw error
+    return Array.isArray(data) ? data[0] ?? null : data
+  } catch (error) {
+    if (!isDropped(error)) return null
+    // The server may have marked this scan already. Recover its original
+    // present/late status without sending another scan.
+    const mark = await myMeetingCheckin(client, eventId, uid)
+    if (mark?.status) return mark
+    throw error
+  }
 }
 
 // The 15-minute window, for the screen's wording only; the server decides.

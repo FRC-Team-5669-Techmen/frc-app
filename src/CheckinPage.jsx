@@ -218,7 +218,7 @@ export default function CheckinPage({ session }) {
       // A team meeting on now: the same scan logs present or late (0014).
       const m = await liveMeeting(supabase)
       if (m) {
-        const r = await meetingCheckin(supabase, m.id)
+        const r = await meetingCheckin(supabase, m.id, session.user.id)
         if (r) setMeeting({ title: m.title, status: r.status, at: r.scanned_at })
       }
     } catch (err) {
@@ -278,7 +278,7 @@ export default function CheckinPage({ session }) {
       if (m) {
         const mine = await myMeetingCheckin(supabase, m.id, uid)
         if (mine === null) {
-          const r = await meetingCheckin(supabase, m.id)
+          const r = await meetingCheckin(supabase, m.id, session.user.id)
           if (r) { setMeeting({ title: m.title, status: r.status, at: r.scanned_at }); setStatus('meeting'); return }
         }
       }
