@@ -20,8 +20,8 @@ import { memoryBackend, testClock, testRandom } from './connector/memory-backend
 const ADMIN = { id: 'u-admin', email: 'admin@example.test' }
 const NOW = Date.parse('2026-10-28T19:00:00Z')
 const MEMBERS = [
-  { id: 'm-mathias', full_name: 'Mathias Garcia', email: 'mgarcia@x.test', status: 'active', roles: ['student'] },
-  { id: 'm-joaquin', full_name: 'Joaquin Whittemore', email: 'jw@x.test', status: 'active', roles: ['student'] },
+  { id: 'm-nolan', full_name: 'Nolan Garcia', email: 'ngarcia@x.test', status: 'active', roles: ['student'] },
+  { id: 'm-corwin', full_name: 'Corwin Ashdown', email: 'ca@x.test', status: 'active', roles: ['student'] },
   { id: 'm-riley', full_name: 'Riley Two', email: 'riley@x.test', status: 'active', roles: ['student'] },
   { id: 'm-sam', full_name: 'Sam One', email: 'sam@x.test', status: 'active', roles: ['student'] },
   { id: 'm-sam2', full_name: 'Sam Other', email: 'sam2@x.test', status: 'active', roles: ['student'] },
@@ -38,20 +38,20 @@ function makeBoard() {
       { id: 'd-fri', date: '2026-10-30', title: 'Load-in and practice', meet_at: '2026-10-30T22:15:00Z', meet_place: 'Bosco Tech front parking lot', target_arrival_at: '2026-10-31T00:00:00Z',
         venue_opens_at: '2026-10-31T00:00:00Z', venue_closes_at: '2026-10-31T05:30:00Z', pits_close_at: '2026-10-31T04:00:00Z', ask_pit_setup: true, home_options: FRI_HOME_OPTIONS,
         runs: [
-          { run: 'to', unplaced: [R('Joaquin Whittemore', 'i-joaquin'), R('Mathias Garcia', 'i-mathias')],
+          { run: 'to', unplaced: [R('Corwin Ashdown', 'i-corwin'), R('Nolan Garcia', 'i-nolan')],
             cars: [{ ...car('c-pina-f-to', 'Mr. Pina', 'Silver Odyssey', 4, [R('Riley Two', 'i-riley')]), leave_by: '2026-10-30T22:20:00Z' }, car('c-garcia-f-to', 'Maria Garcia', 'Black Tahoe', 3), car('c-sam-f-to', "Sam's family", 'Red Civic', 3)] },
-          { run: 'home', unplaced: [R('Mathias Garcia', 'i-mathias')],
-            cars: [{ ...car('c-pina-f-home', 'Mr. Pina', 'Silver Odyssey', 4, [R('Riley Two', 'i-riley'), R('Joaquin Whittemore', 'i-joaquin')]), leave_by: '2026-10-31T04:00:00Z' }] },
+          { run: 'home', unplaced: [R('Nolan Garcia', 'i-nolan')],
+            cars: [{ ...car('c-pina-f-home', 'Mr. Pina', 'Silver Odyssey', 4, [R('Riley Two', 'i-riley'), R('Corwin Ashdown', 'i-corwin')]), leave_by: '2026-10-31T04:00:00Z' }] },
         ] },
       { id: 'd-sat', date: '2026-10-31', title: 'Qualifications', meet_at: '2026-10-31T12:45:00Z', target_arrival_at: '2026-10-31T14:00:00Z', venue_closes_at: '2026-11-01T01:15:00Z', home_options: [],
         runs: [
-          { run: 'to', unplaced: [R('Mathias Garcia', 'i-mathias')], cars: [car('c-pina-s-to', 'Mr. Pina', 'Silver Odyssey', 4, [R('Riley Two', 'i-riley')]), car('c-garcia1-s-to', 'Maria Garcia', 'Black Tahoe', 3), car('c-garcia2-s-to', 'Luis Garcia', 'White F-150', 2)] },
-          { run: 'home', unplaced: [R('Mathias Garcia', 'i-mathias')], cars: [car('c-pina-s-home', 'Mr. Pina', 'Silver Odyssey', 4, [R('Riley Two', 'i-riley')])] },
+          { run: 'to', unplaced: [R('Nolan Garcia', 'i-nolan')], cars: [car('c-pina-s-to', 'Mr. Pina', 'Silver Odyssey', 4, [R('Riley Two', 'i-riley')]), car('c-garcia1-s-to', 'Maria Garcia', 'Black Tahoe', 3), car('c-garcia2-s-to', 'Luis Garcia', 'White F-150', 2)] },
+          { run: 'home', unplaced: [R('Nolan Garcia', 'i-nolan')], cars: [car('c-pina-s-home', 'Mr. Pina', 'Silver Odyssey', 4, [R('Riley Two', 'i-riley')])] },
         ] },
       { id: 'd-sun', date: '2026-11-01', title: 'Playoffs', target_arrival_at: '2026-11-01T15:00:00Z', venue_closes_at: '2026-11-02T01:30:00Z', home_options: [],
         runs: [
-          { run: 'to', unplaced: [R('Mathias Garcia', 'i-mathias')], cars: [car('c-pina-u-to', 'Mr. Pina', 'Silver Odyssey', 4)] },
-          { run: 'home', unplaced: [R('Mathias Garcia', 'i-mathias')], cars: [car('c-tran-u-home', 'Tran family', 'Blue Sienna', 5)] },
+          { run: 'to', unplaced: [R('Nolan Garcia', 'i-nolan')], cars: [car('c-pina-u-to', 'Mr. Pina', 'Silver Odyssey', 4)] },
+          { run: 'home', unplaced: [R('Nolan Garcia', 'i-nolan')], cars: [car('c-tran-u-home', 'Tran family', 'Blue Sienna', 5)] },
         ] },
     ],
     meals: [],
@@ -65,12 +65,12 @@ let tables, backend, ctx, refuse
 beforeEach(() => {
   tables = {
     hub_invites: [
-      { id: 'i-mathias', event_id: 'h1', student_id: 'm-mathias' }, { id: 'i-joaquin', event_id: 'h1', student_id: 'm-joaquin' },
+      { id: 'i-nolan', event_id: 'h1', student_id: 'm-nolan' }, { id: 'i-corwin', event_id: 'h1', student_id: 'm-corwin' },
       { id: 'i-riley', event_id: 'h1', student_id: 'm-riley' }, { id: 'i-sam', event_id: 'h1', student_id: 'm-sam' },
     ],
     hub_day_answers: [
-      ...['d-fri', 'd-sat', 'd-sun'].map((day_id) => ({ invite_id: 'i-mathias', day_id, attending: 'yes', to_mode: null, home_mode: null })),
-      { invite_id: 'i-joaquin', day_id: 'd-fri', attending: 'yes', pit_setup: true }, { invite_id: 'i-joaquin', day_id: 'd-sat', attending: 'no' }, { invite_id: 'i-joaquin', day_id: 'd-sun', attending: 'yes' },
+      ...['d-fri', 'd-sat', 'd-sun'].map((day_id) => ({ invite_id: 'i-nolan', day_id, attending: 'yes', to_mode: null, home_mode: null })),
+      { invite_id: 'i-corwin', day_id: 'd-fri', attending: 'yes', pit_setup: true }, { invite_id: 'i-corwin', day_id: 'd-sat', attending: 'no' }, { invite_id: 'i-corwin', day_id: 'd-sun', attending: 'yes' },
       { invite_id: 'i-riley', day_id: 'd-fri', attending: 'yes', home_option: 'movie' }, { invite_id: 'i-riley', day_id: 'd-sat', attending: 'yes' },
       { invite_id: 'i-sam', day_id: 'd-fri', attending: 'yes', to_mode: 'driving', home_mode: 'self' }, { invite_id: 'i-sam', day_id: 'd-sat', attending: 'unsure' },
     ],
@@ -124,11 +124,11 @@ describe('the registry', () => {
 })
 
 describe('place_in_car', () => {
-  it('Mathias into Mr. Pina\'s car every day, both ways: ONE preview, nothing written, then one confirm writes each move as him', async () => {
-    const ask = { said: "put Mathias in Mr. Pina's car every day", student: 'Mathias', car: "Mr. Pina's car", day: 'all', request_id: 'r1' }
+  it('Nolan into Mr. Pina\'s car every day, both ways: ONE preview, nothing written, then one confirm writes each move as him', async () => {
+    const ask = { said: "put Nolan in Mr. Pina's car every day", student: 'Nolan', car: "Mr. Pina's car", day: 'all', request_id: 'r1' }
     const p = await runTool(ctx, 'place_in_car', ask)
     expect(p.status).toBe('preview')
-    expect(p.student).toBe('Mathias Garcia')
+    expect(p.student).toBe('Nolan Garcia')
     expect(p.changes.map((c) => `${c.day} ${c.way} ${c.from} > ${c.to}`)).toEqual([
       'Friday 2026-10-30 there no car > Mr. Pina', 'Friday 2026-10-30 home no car > Mr. Pina',
       'Saturday 2026-10-31 there no car > Mr. Pina', 'Saturday 2026-10-31 home no car > Mr. Pina',
@@ -142,7 +142,7 @@ describe('place_in_car', () => {
     const done = await runTool(ctx, 'place_in_car', { ...ask, confirm_token: p.confirm_token })
     expect(done).toMatchObject({ status: 'done', done: 5, refused: 0 })
     expect(moves()).toHaveLength(5)
-    expect(moves().every((c) => c.uid === 'u-admin' && c.args.p_action === 'move' && c.args.p_args.invite_id === 'i-mathias')).toBe(true)
+    expect(moves().every((c) => c.uid === 'u-admin' && c.args.p_action === 'move' && c.args.p_args.invite_id === 'i-nolan')).toBe(true)
     expect(moves().map((c) => `${c.args.p_args.day_id}/${c.args.p_args.run}/${c.args.p_args.car_id}`)).toEqual([
       'd-fri/to/c-pina-f-to', 'd-fri/home/c-pina-f-home', 'd-sat/to/c-pina-s-to', 'd-sat/home/c-pina-s-home', 'd-sun/to/c-pina-u-to',
     ])
@@ -153,14 +153,14 @@ describe('place_in_car', () => {
     expect(moves()).toHaveLength(5)
   })
 
-  it('Joaquin into the Garcia car Friday, there only: one move; the override reason is passed only when given', async () => {
-    const ask = { said: 'move Joaquin to the Garcia car Friday', student: 'Joaquin', car: 'Garcia', day: 'Friday', run: 'there', override_reason: 'Mentor rides along' }
+  it('Corwin into the Garcia car Friday, there only: one move; the override reason is passed only when given', async () => {
+    const ask = { said: 'move Corwin to the Garcia car Friday', student: 'Corwin', car: 'Garcia', day: 'Friday', run: 'there', override_reason: 'Mentor rides along' }
     const p = await runTool(ctx, 'place_in_car', ask)
     expect(p.status).toBe('preview')
     expect(p.changes).toEqual([{ day: 'Friday 2026-10-30', way: 'there', from: 'no car', to: 'Maria Garcia', seats_taken: '0 of 3' }])
     await runTool(ctx, 'place_in_car', { ...ask, confirm_token: p.confirm_token })
     expect(moves()).toHaveLength(1)
-    expect(moves()[0].args.p_args).toEqual({ invite_id: 'i-joaquin', day_id: 'd-fri', run: 'to', car_id: 'c-garcia-f-to', override_reason: 'Mentor rides along' })
+    expect(moves()[0].args.p_args).toEqual({ invite_id: 'i-corwin', day_id: 'd-fri', run: 'to', car_id: 'c-garcia-f-to', override_reason: 'Mentor rides along' })
   })
 
   it('a move from one car to another names both; already in that car is skipped; none takes the student out (car null)', async () => {
@@ -184,13 +184,13 @@ describe('place_in_car', () => {
     expect(amb.status).toBe('ambiguous')
     expect(amb.message).toMatch(/Sam One.*Sam Other/)
     expect(await runTool(ctx, 'place_in_car', { said, student: 'Jo Three', car: 'Pina', day: 'Friday' })).toMatchObject({ status: 'not_found', message: expect.stringMatching(/not signed up for Beach Blitz 2026/) })
-    expect((await runTool(ctx, 'place_in_car', { said, student: 'Mathias', car: 'Pina', day: 'Monday' })).status).toBe('not_found')
-    expect(await runTool(ctx, 'place_in_car', { said, student: 'Mathias', car: 'Lopez', day: 'Friday', run: 'there' })).toMatchObject({ status: 'not_found', message: expect.stringMatching(/Mr\. Pina, Maria Garcia/) })
-    expect((await runTool(ctx, 'place_in_car', { said, student: 'Mathias', car: 'Lopez', day: 'all' })).status).toBe('not_found')
-    const twoGarcias = await runTool(ctx, 'place_in_car', { said, student: 'Mathias', car: 'Garcia', day: 'Saturday', run: 'there' })
+    expect((await runTool(ctx, 'place_in_car', { said, student: 'Nolan', car: 'Pina', day: 'Monday' })).status).toBe('not_found')
+    expect(await runTool(ctx, 'place_in_car', { said, student: 'Nolan', car: 'Lopez', day: 'Friday', run: 'there' })).toMatchObject({ status: 'not_found', message: expect.stringMatching(/Mr\. Pina, Maria Garcia/) })
+    expect((await runTool(ctx, 'place_in_car', { said, student: 'Nolan', car: 'Lopez', day: 'all' })).status).toBe('not_found')
+    const twoGarcias = await runTool(ctx, 'place_in_car', { said, student: 'Nolan', car: 'Garcia', day: 'Saturday', run: 'there' })
     expect(twoGarcias.status).toBe('ambiguous')
     expect(twoGarcias.message).toMatch(/Maria Garcia.*Luis Garcia/)
-    expect((await runTool(ctx, 'place_in_car', { said, student: 'Joaquin', car: 'Pina', day: 'Saturday', run: 'there' })).message).toMatch(/not marked coming/)
+    expect((await runTool(ctx, 'place_in_car', { said, student: 'Corwin', car: 'Pina', day: 'Saturday', run: 'there' })).message).toMatch(/not marked coming/)
     expect((await runTool(ctx, 'place_in_car', { said, student: 'Sam One', car: 'Pina', day: 'Friday', run: 'there' })).message).toMatch(/family is driving/)
     expect(moves()).toHaveLength(0)
     expect(backend.state.audit).toHaveLength(0)
@@ -200,7 +200,7 @@ describe('place_in_car', () => {
   it('a carpool rule the database refuses at preview offers nothing, and says it in the page words', async () => {
     refuse = (args) => (args.p_function === 'hub_staff_call' && args.p_args.p_args.car_id === 'c-pina-s-home' && args.p_mode === 'preview'
       ? { code: 'P0001', message: 'hub:car_full', details: 'That car just filled. Pick another.' } : null)
-    const p = await runTool(ctx, 'place_in_car', { said: 'Mathias with Pina all weekend', student: 'Mathias', car: 'Pina', day: 'all' })
+    const p = await runTool(ctx, 'place_in_car', { said: 'Nolan with Pina all weekend', student: 'Nolan', car: 'Pina', day: 'all' })
     expect(p.status).toBe('refused')
     expect(p.reason).toBe('car_full')
     expect(p.message).toMatch(/^That car just filled\. Pick another\. \(change 4 of 5; nothing was changed for any of them\)$/)
@@ -209,7 +209,7 @@ describe('place_in_car', () => {
   })
 
   it('the 72-hour lock: a refusal at commit is reported per change and the rest stand (partial)', async () => {
-    const ask = { said: 'Mathias with Pina Friday', student: 'Mathias', car: 'Pina', day: 'Friday' }
+    const ask = { said: 'Nolan with Pina Friday', student: 'Nolan', car: 'Pina', day: 'Friday' }
     const p = await runTool(ctx, 'place_in_car', ask)
     refuse = (args) => (args.p_mode === 'commit' && args.p_args.p_args?.run === 'home'
       ? { code: '42501', message: 'The carpool plan is frozen in the last 12 hours before leaving' } : null)
@@ -220,7 +220,7 @@ describe('place_in_car', () => {
   })
 
   it('NEGATIVE: a token for different changes, or with a piece missing, writes nothing for anyone', async () => {
-    const ask = { said: 'x', student: 'Mathias', car: 'Pina', day: 'Friday' }
+    const ask = { said: 'x', student: 'Nolan', car: 'Pina', day: 'Friday' }
     const p = await runTool(ctx, 'place_in_car', ask)
     const other = await runTool(ctx, 'place_in_car', { ...ask, day: 'Saturday', confirm_token: p.confirm_token })
     expect(other.status).toBe('needs_confirmation')
@@ -248,17 +248,17 @@ describe('trip_day_roster', () => {
     expect(out.status).toBe('ok')
     const [fri, sat, sun] = out.days
     expect(fri.day).toBe('Friday 2026-10-30')
-    expect(fri.students.map((s) => s.name)).toEqual(['Joaquin Whittemore', 'Mathias Garcia', 'Riley Two', 'Sam One'])
+    expect(fri.students.map((s) => s.name)).toEqual(['Corwin Ashdown', 'Nolan Garcia', 'Riley Two', 'Sam One'])
     const by = Object.fromEntries(fri.students.map((s) => [s.name, s]))
     expect(by['Riley Two']).toMatchObject({ arrives: '5:00 PM', in_car_there: true, in_car_home: true, there: { how: 'team carpool', car: 'Mr. Pina', car_leaves: '3:20 PM' }, home: { car: 'Mr. Pina' }, leaves: '9:00 PM', home_choice: 'Stay for the Halloween movie, home about 11:35 PM' })
-    expect(by['Mathias Garcia']).toMatchObject({ in_car_there: false, in_car_home: false, there: { how: 'needs a seat' }, home: { how: 'needs a seat' }, leaves: null })
-    expect(by['Joaquin Whittemore']).toMatchObject({ there: { how: 'needs a seat' }, home: { how: 'team carpool', car: 'Mr. Pina' }, pit_setup: true })
+    expect(by['Nolan Garcia']).toMatchObject({ in_car_there: false, in_car_home: false, there: { how: 'needs a seat' }, home: { how: 'needs a seat' }, leaves: null })
+    expect(by['Corwin Ashdown']).toMatchObject({ there: { how: 'needs a seat' }, home: { how: 'team carpool', car: 'Mr. Pina' }, pit_setup: true })
     expect(by['Sam One']).toMatchObject({ there: { how: 'family car', in_car: true, car: "Sam's family", car_leaves: '3:30 PM' }, home: { how: 'on their own', in_car: false } })
     expect(fri.times).toMatchObject({ meet: '3:15 PM', target_arrival: '5:00 PM', pits_close: '9:00 PM' })
-    // Joaquin said no to Saturday: absent there (the positive control is Friday above). Sam is unsure.
-    expect(sat.students.map((s) => s.name)).toEqual(['Mathias Garcia', 'Riley Two'])
+    // Corwin said no to Saturday: absent there (the positive control is Friday above). Sam is unsure.
+    expect(sat.students.map((s) => s.name)).toEqual(['Nolan Garcia', 'Riley Two'])
     expect(sat.not_sure).toEqual(['Sam One'])
-    expect(sun.students.map((s) => s.name)).toEqual(['Joaquin Whittemore', 'Mathias Garcia'])
+    expect(sun.students.map((s) => s.name)).toEqual(['Corwin Ashdown', 'Nolan Garcia'])
     expect(sun.not_answered).toBe(2)
     expect(backend.state.audit).toHaveLength(0)
     expect(backend.state.calls.filter((c) => !c.direct)).toHaveLength(0)

@@ -14,7 +14,9 @@ describe('check-in location is off', () => {
   })
   it('both check-in pages read the switch before asking for a location', () => {
     expect(read('src/CheckinPage.jsx')).toMatch(/const skipFix = !LOCATION_REQUIRED \|\|/)
-    expect(read('src/VolunteerCheckinPage.jsx')).toMatch(/if \(LOCATION_REQUIRED && !exempt\) \{\s*const geo = await verifyAtFLL\(\)/)
+    expect(read('src/VolunteerCheckinPage.jsx')).toMatch(/const fence = async \(\) => \(LOCATION_REQUIRED && !exempt \? await verifyAtFLL\(\) : \{ ok: true \}\)/)
+    // One call site: the check-in and the switch both go through fence().
+    expect(read('src/VolunteerCheckinPage.jsx').match(/verifyAtFLL\(\)/g)).toHaveLength(1)
   })
   it('the competition check-in on the server no longer asks for coordinates', () => {
     const sql = read('supabase/migrations/0065_checkin_location_off.sql')

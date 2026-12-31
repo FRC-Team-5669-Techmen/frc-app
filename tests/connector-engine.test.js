@@ -143,7 +143,7 @@ describe('undo', () => {
   it('merge_accounts resolves both accounts, always asks first, and writes nothing until confirmed', async () => {
     const real = backend.rpc
     backend.rpc = async (s, fn, args) => (fn === 'admin_get_members'
-      ? { data: [{ id: 'm-gmail', full_name: null, nickname: null, email: 'riley.summer@gmail.com', status: 'active' }, { id: 'm-school', full_name: 'Riley Ortega', email: 'rortega.2028@boscotech.net', status: 'active' }], error: null }
+      ? { data: [{ id: 'm-gmail', full_name: null, nickname: null, email: 'riley.summer@gmail.com', status: 'active' }, { id: 'm-school', full_name: 'Riley Ortega', email: 'rortega.2028@example.test', status: 'active' }], error: null }
       : real(s, fn, args))
     const p = await runTool(ctx, 'merge_accounts', { said: 'merge Riley gmail into her school account', from: 'riley.summer@gmail.com', into: 'Riley Ortega', reason: 'summer Gmail' })
     expect(p.status).toBe('preview')
@@ -212,21 +212,21 @@ describe('the tools', () => {
   })
   it('a word of a nickname, or the last name in a school email, names a member (found live 2026-10-20)', () => {
     const pina = { full_name: null, nickname: 'Mr. Pina', email: 'apina@boscotech.edu' }
-    const posada = { full_name: null, nickname: null, email: 'mposada.2027@boscotech.net' }
-    const lam = { full_name: 'Carter Lam', nickname: null, email: 'clam.2028@boscotech.net' }
+    const quillan = { full_name: null, nickname: null, email: 'bquillan.2027@boscotech.net' }
+    const fenn = { full_name: 'Dexter Fenn', nickname: null, email: 'dfenn.2028@boscotech.net' }
     expect(matchScore('Pina', pina)).toBeGreaterThan(0)
-    expect(matchScore('Posada', posada)).toBeGreaterThan(0)
-    expect(matchScore('Carter', lam)).toBeGreaterThan(0)
+    expect(matchScore('Quillan', quillan)).toBeGreaterThan(0)
+    expect(matchScore('Dexter', fenn)).toBeGreaterThan(0)
     // Negative controls: the same queries do not match someone else.
-    expect(matchScore('Pina', lam)).toBe(0)
-    expect(matchScore('Posada', lam)).toBe(0)
-    expect(matchScore('Lam', posada)).toBe(0)
+    expect(matchScore('Pina', fenn)).toBe(0)
+    expect(matchScore('Quillan', fenn)).toBe(0)
+    expect(matchScore('Fenn', quillan)).toBe(0)
   })
   it('two school emails with one last name are ambiguous', async () => {
     backend.rpc = async (s, fn) => (fn === 'admin_get_members'
-      ? { data: [{ id: 'a', email: 'mposada.2027@x', status: 'active' }, { id: 'b', email: 'mposada.2029@x', status: 'active' }, { id: 'c', full_name: 'Carter Lam', email: 'clam@x', status: 'active' }], error: null }
+      ? { data: [{ id: 'a', email: 'bquillan.2027@x', status: 'active' }, { id: 'b', email: 'bquillan.2029@x', status: 'active' }, { id: 'c', full_name: 'Dexter Fenn', email: 'dfenn@x', status: 'active' }], error: null }
       : { data: null, error: null })
-    const out = await runTool(ctx, 'find_member', { said: 'x', name: 'Posada' })
+    const out = await runTool(ctx, 'find_member', { said: 'x', name: 'Quillan' })
     expect(out.status).toBe('ambiguous')
     expect(out.candidates).toHaveLength(2)
   })
@@ -238,13 +238,13 @@ describe('the tools', () => {
   })
   it('the trip board summary keeps seats, riders and open food, and drops phones', () => {
     const board = {
-      days: [{ label: 'Friday', runs: [{ run: 'to', open_seats: 1, needs_seat: 0, unplaced: [{ name: 'Adam' }], cars: [{ driver: 'Pat', description: 'CRV', seats: 2, status: 'open', driver_phone: '5551234', riders: [{ name: 'Azad', parent_phone: '5559999' }] }] }] }],
-      meals: [{ label: 'Fri dinner', needs: [{ label: 'Main dish', claim: { what: 'Pizza', family: 'the Romo family' } }, { label: 'Dessert', claim: null }] }],
+      days: [{ label: 'Friday', runs: [{ run: 'to', open_seats: 1, needs_seat: 0, unplaced: [{ name: 'Marlow' }], cars: [{ driver: 'Pat', description: 'CRV', seats: 2, status: 'open', driver_phone: '5551234', riders: [{ name: 'Linden', parent_phone: '5559999' }] }] }] }],
+      meals: [{ label: 'Fri dinner', needs: [{ label: 'Main dish', claim: { what: 'Pizza', family: 'the Sato family' } }, { label: 'Dessert', claim: null }] }],
     }
     const out = summarizeBoard(board)
-    expect(out.days[0].runs[0].cars[0]).toMatchObject({ driver: 'Pat', riders: ['Azad'], seats: 2 })
-    expect(out.days[0].runs[0].unplaced).toEqual(['Adam'])
-    expect(out.meals[0]).toMatchObject({ open: 1, items: ['Main dish: Pizza (the Romo family)', 'Dessert: OPEN'] })
+    expect(out.days[0].runs[0].cars[0]).toMatchObject({ driver: 'Pat', riders: ['Linden'], seats: 2 })
+    expect(out.days[0].runs[0].unplaced).toEqual(['Marlow'])
+    expect(out.meals[0]).toMatchObject({ open: 1, items: ['Main dish: Pizza (the Sato family)', 'Dessert: OPEN'] })
     expect(JSON.stringify(out)).not.toMatch(/555/)
   })
   it('feedback_reply answers a report through feedback_reply (0024), always asking first (ledger 0016)', async () => {

@@ -9,6 +9,14 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2026-12-31', title: 'FLL and volunteer hours', items: [
+    'Going from FRC to FLL: scan the FLL tag, write what you did and tap Switch to FLL. Your FRC hours end there and count, and FLL hours start. No approval needed.',
+    'Coming back: scan the shop tag, sign out of FLL with a note, then tap Start FRC hours.',
+    'Leaving for the day from FRC still needs a mentor to approve.',
+    'If the Wi-Fi drops while you sign out of FLL, the app checks and shows you whether it saved.',
+    'Your letter progress now counts the same volunteer hours as My Hours.',
+    'When you check in at a tag, the app notes whether your phone was on the school Wi-Fi. Only mentors see it, it never blocks a check-in, and it is deleted after 45 days. It does not save your location or anything about your phone.',
+  ] },
   { date: '2026-12-31', title: 'Check-in on weak Wi-Fi', items: [
     'The check-in tag now tries again by itself when the Wi-Fi drops for a moment.',
     'If your phone has no connection, the screen says No signal and what to do. Try again checks where you stand first, so you never check in twice.',
