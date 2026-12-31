@@ -91,7 +91,7 @@ HOURS_PROPOSAL=1 node tools/sql-harness/run.mjs \
 | `npm run build` | 408 modules transformed, built in 9.64s. Service worker built in 193ms. Precache 222 entries (3073.56 KiB). |
 | `npm test` | Test Files 150 passed (150). Tests 1951 passed, 1 skipped (1952). |
 | `npm run test:checkin` | checkin e2e: 55/55 passed (375 and 1440) |
-| `npm run test:features` | Full rerun in progress on merged main. |
+| `npm run test:features` | features e2e: 10024/10024 passed (375, 1152, 1440) |
 | `npm run ds:audit` | 36 aliases × 3 grounds, 79 components verified, 315 files scanned. |
 | `npm run discord:calendar:test` | 19/19 passed |
 | `npm run history:verify` | 50 entries, 109839 bytes, byte and SHA-256 comparisons identical. |
