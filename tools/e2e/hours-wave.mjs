@@ -74,11 +74,27 @@ try {
   })
   console.log('Fixture arrivals over 531 seconds',result)
   assert.deepEqual(result,{present:60,correct:60,drops:10,lost:15,left:0})
-  await page.goto(server.origin+'/hours')
+  await page.goto(server.origin+'/hours?__fx=persona:admin,mig:all')
   await page.waitForSelector('.board-row')
   const totals = await page.locator('.board-row').evaluateAll(rows=>Object.fromEntries(rows.map(row=>[
     row.querySelector('.board-member-link').textContent, row.querySelector('.board-total').textContent
   ])))
+  async function exportBoard() {
+    const [file] = await Promise.all([page.waitForEvent('download'),page.click('.board-export')])
+    return (await readFile(await file.path(),'utf8')).trim().split(/\r?\n/).map(line=>line.slice(1,-1).split('","'))
+  }
+  const byMember = await exportBoard()
+  await page.locator('.board-viewbtn',{hasText:'Matrix'}).click()
+  const [headers,...matrix] = await exportBoard()
+  for(let i=0;i<60;i++) {
+    const name='Wave '+i, expected=(10800-9*i)/3600
+    assert.equal(Number(byMember.find(row=>row[0]===name)[7]),expected)
+    const row=matrix.find(r=>r[0]===name)
+    for(const field of ['2027-01-09','Week of 2027-01-09','Total']) {
+      assert.equal(Number(row[headers.indexOf(field)]),expected,name+' '+field)
+    }
+  }
+  console.log('PASS 60 Team Hours detail and matrix downloads')
   await page.goto(server.origin+'/reports')
   await page.locator('.rp-tab',{hasText:'Exports'}).click()
   const [file] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'CSV'}).click()])

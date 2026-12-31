@@ -400,19 +400,19 @@ export default function HoursBoard({ hasRole = () => false }) {
     for (const r of (matrixSorted ?? matrix.rows)) {
       const cells = [r.name]
       for (const w of matrix.weeks) {
-        for (const k of w.days) cells.push(fmtCell(r.perDay[k]))
-        cells.push(fmtCell(r.weekSub[w.key]))
+        for (const k of w.days) cells.push(r.perDay[k])
+        cells.push(r.weekSub[w.key])
       }
-      cells.push(fmtCell(r.total))
+      cells.push(r.total)
       lines.push(cells.map(csv).join(','))
     }
 
     const foot = ['Daily Total']
     for (const w of matrix.weeks) {
-      for (const k of w.days) foot.push(fmtCell(matrix.dailyTotal.perDay[k]))
-      foot.push(fmtCell(matrix.dailyTotal.weekSub[w.key]))
+      for (const k of w.days) foot.push(matrix.dailyTotal.perDay[k])
+      foot.push(matrix.dailyTotal.weekSub[w.key])
     }
-    foot.push(fmtCell(matrix.dailyTotal.total))
+    foot.push(matrix.dailyTotal.total)
     lines.push(foot.map(csv).join(','))
 
     downloadCsv(lines, `techmen-matrix-${todayLA()}.csv`)
