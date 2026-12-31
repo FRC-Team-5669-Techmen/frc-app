@@ -36,6 +36,7 @@ try {
       user_id:id, id:crypto.randomUUID(), type:i%2?'out':'in', category:'build',
       event_time:new Date(Date.parse('2027-01-09T16:00Z')+i*3600000).toISOString()
     })
+    db.attendance_events[2].pauses = [{start:'2027-01-09T18:10Z',end:'2027-01-09T18:40Z'}]
     db.session_reviews.push({ id:crypto.randomUUID(), user_id:id, status:'pending',
       checkin_id:db.attendance_events[2].id, checkout_id:db.attendance_events[3].id })
     fx.save()
@@ -54,6 +55,8 @@ try {
   await pick()
   const admin = await text('.mha-head-note')
   check('admin excludes the hour awaiting review',admin.includes('1h computed'),admin)
+  const preview = await text('.vh-card:has(.vh-session-times) .vh-hours')
+  check('review preview deducts paused time',preview==='30m',preview)
   await open('/reports')
   await page.locator('.rp-tab',{hasText:'Exports'}).click()
   await page.locator('.rp-filters select').first().selectOption(IDS.student)
@@ -61,6 +64,31 @@ try {
   const [file] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'CSV'}).click()])
   const lines = (await readFile(await file.path(),'utf8')).trim().split(/\r?\n/)
   check('Reports CSV excluding pending',lines.length===2 && Number(lines[1].split('","')[6])===1,lines[1])
+  await open('/dashboard','parent')
+  const parent = await page.locator('.ph-stat-val').first().textContent()
+  check('linked parent excludes review',parent==='1h 0m',parent)
+  await page.evaluate(id => {
+    const fx=window.__fx
+    for (const [i,type] of ['in','out'].entries()) fx.insert('attendance_events',{
+      user_id:id,type,event_time:'2027-01-0'+(6+i)+'T'+(i?'10':'23')+':00:00-08:00',location:'shop',method:'nfc'
+    })
+  }, IDS.student)
+  await page.reload()
+  const season = await page.locator('.ph-stat-val').nth(1).textContent()
+  check('linked parent excludes prior season',season==='1h 0m',season)
+  await page.evaluate(() => { window.__fx.db.attendance_events.splice(4); window.__fx.save() })
+  await open('/verify-hours')
+  await pick()
+  await page.waitForSelector('.mha-head-note')
+  await page.click('.vh-card:has(.vh-session-times) .vh-approve')
+  await page.waitForSelector('.vh-session-times',{state:'detached'})
+  await page.waitForFunction(() => document.querySelector('.mha-head-note')?.textContent.includes('1h 30m'),null,{timeout:2500}).catch(()=>{})
+  const resolved = await text('.mha-head-note')
+  check('admin refreshes after approval',resolved.includes('1h 30m'),resolved)
+  await page.evaluate(() => {
+    window.__fx.db.session_reviews[0].status='pending'
+    window.__fx.save()
+  })
   // Fail the review read, not the attendance read. A partial ledger would show 2h.
   await page.route('**/src/dev/fixture/client.js*', async route => {
     const response = await route.fetch()

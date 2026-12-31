@@ -57,7 +57,7 @@ const toLocalInputMs = ms => toLocalInput(new Date(ms).toISOString())
 // which is why it may be pre-filled where a timestamp may not.
 const VOID_REASON = 'Anomaly resolve: no reliable check-out time, session voided'
 
-export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds = null }) {
+export default function MemberHoursAdmin({ reviews, initialMemberId = null, focusEventIds = null }) {
   const [profiles,    setProfiles]    = useState([])
   const [q,           setQ]           = useState('')
   const [sel,         setSel]         = useState(initialMemberId ? { id: initialMemberId } : null)
@@ -82,6 +82,11 @@ export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds
     setLogged(null); setEvents(null); setAdjustments(null)
     loadMember(initialMemberId)
   }, [initialMemberId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // An approval or void in the adjacent queue changes the counted total.
+  useEffect(() => {
+    if (sel && reviews) loadMember(sel.id)
+  }, [reviews])
 
   async function loadMember(id) {
     const request = ++generation.current

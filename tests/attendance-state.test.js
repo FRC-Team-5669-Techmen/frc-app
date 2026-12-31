@@ -575,9 +575,10 @@ describe('presence queries start where the rule needs them', () => {
   // presence window instead, which would count yesterday evening as today.
   test("ParentHomePage still bounds each student's TODAY hours at local midnight (only presence moved)", () => {
     const src = readFileSync(new URL('../src/ParentHomePage.jsx', import.meta.url), 'utf8')
-    const today = (s) => /const todayISO = startOfTodayISO\(\)/.test(s) && /const todayEvs = evs\.filter\(e => e\.event_time >= todayISO\)/.test(s)
+    const today = (s) => s.includes('const today = laDateKey(Date.now())') &&
+      s.includes('const day = laDateKey(s.inTime)') && s.includes('if (day === today) todayMs += s.ms')
     expect(today(src)).toBe(true)
-    const mutant = src.replace('e.event_time >= todayISO)', 'e.event_time >= presenceSinceISO())')
+    const mutant = src.replace('day === today', 's.inTime.toISOString() >= presenceSinceISO()')
     expect(mutant).not.toBe(src)
     expect(today(mutant)).toBe(false)
   })
