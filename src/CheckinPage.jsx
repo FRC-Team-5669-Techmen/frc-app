@@ -315,10 +315,11 @@ export default function CheckinPage({ session }) {
     setActing(true)
     try {
       await withdrawSignout(supabase)
-      setPending(null)
-      setReturned(null)
-      setStatus('signout')
+      // An approver may have won the race. A successful withdrawal RPC
+      // can affect zero rows, so check the ledger before offering another OUT.
+      await arrive({ revisit: true, receipt: 'pending' })
     } catch (err) {
+      if (isDropped(err)) { showFault(err); return }
       setSoError(`Could not withdraw${err?.code ? ` (${err.code})` : ''}.`)
     } finally {
       setActing(false)

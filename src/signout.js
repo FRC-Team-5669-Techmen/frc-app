@@ -71,7 +71,8 @@ export async function withdrawSignout(client) {
 // ── approvers ──────────────────────────────────────────────────────────────
 export async function canApproveSignouts(client) {
   const { data, error } = await client.rpc('can_approve_signouts')
-  if (error) return isSchemaMissing(error) ? null : false
+  if (error && !isSchemaMissing(error)) throw error
+  if (error) return null
   return data === true
 }
 
