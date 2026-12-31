@@ -79,3 +79,17 @@ test('a request returned on a different phone is not an approval', async () => {
   await expect(approveSignout(client('approved'),'r')).resolves.toEqual({status:'approved'})
   await expect(approveSignout(client('returned'),'r')).rejects.toMatchObject({code:'P0002'})
 })
+
+test('two phones asking together read back the winning request without another write', async () => {
+  const { requestSignout } = await import('../src/signout.js')
+  let writes = 0
+  const client = {
+    rpc: async () => { writes++; return {error:{code:'23505'}} },
+    from: () => ({
+      select(){return this}, eq(){return this}, in(){return this}, order(){return this},
+      limit: async () => ({ data:[{id:'first',status:'pending'}] }),
+    }),
+  }
+  expect(await requestSignout(client,{ uid:'u', note:'Tested intake' })).toMatchObject({row:{id:'first'}})
+  expect(writes).toBe(1)
+})

@@ -84,6 +84,10 @@ export default function VolunteerCheckinPage({ session }) {
   // The code (or message) of the error behind a 'System fault', shown on that
   // screen so a student has something specific to tell a mentor.
   const [fault, setFault] = useState(null)
+  function showFault(err) {
+    setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
+    setStatus('error')
+  }
   const [switched, setSwitched] = useState(false) // closed a normal session to open volunteer
   const [since, setSince] = useState(null)        // open session start, for confirm-out
   const [soError, setSoError] = useState(null)    // the sign-out note form's error
@@ -136,8 +140,7 @@ export default function VolunteerCheckinPage({ session }) {
       setStatus('success')
     } catch (err) {
       console.error(err)
-      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
-      setStatus('error')
+      showFault(err)
     } finally {
       setActing(false)
     }
@@ -196,8 +199,7 @@ export default function VolunteerCheckinPage({ session }) {
       // A session left open from an earlier day no longer refuses (0066).
       if (err?.code === '22023') { setActing(false); await arrive({ revisit: true }); return }
       console.error(err)
-      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
-      setStatus('error')
+      showFault(err)
     } finally {
       setActing(false)
     }
@@ -232,6 +234,7 @@ export default function VolunteerCheckinPage({ session }) {
       setStatus('success')
     } catch (err) {
       console.error(err)
+      if (isDropped(err)) { showFault(err); return }
       setSoError(`Not recorded${err?.code ? ` (${err.code})` : ''}. Try again.`)
     } finally {
       setActing(false)
@@ -317,8 +320,7 @@ export default function VolunteerCheckinPage({ session }) {
       }
     } catch (err) {
       console.error(err)
-      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
-      setStatus('error')
+      showFault(err)
     } finally {
       busy.current = false
     }

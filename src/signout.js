@@ -47,11 +47,16 @@ export async function loadMySignout(client, uid) {
 }
 
 // -> { mode: 'request', row } | { mode: 'legacy' }
-export async function requestSignout(client, { note, cleanup, location, source = 'nfc' }) {
+export async function requestSignout(client, { uid, note, cleanup, location, source = 'nfc' }) {
   const { data, error } = await client.rpc('request_signout', {
     p_note: String(note ?? '').trim(), p_cleanup: !!cleanup, p_location: location ?? null, p_source: source,
   })
   if (error) {
+    // Two devices can both see no pending request before either INSERT wins.
+    if (error.code === '23505' && uid) {
+      const { pending } = await loadMySignout(client, uid)
+      if (pending) return { mode: 'request', row: pending }
+    }
     if (isSchemaMissing(error)) return { mode: 'legacy' }
     throw error
   }

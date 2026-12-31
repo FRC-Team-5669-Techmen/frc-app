@@ -1,0 +1,133 @@
+// Run with node tools/e2e/hours-true.mjs. No external services.
+import { readFile } from 'node:fs/promises'
+import assert from 'node:assert/strict'
+import { startFixtureServer, launchBrowser, waitForFixture } from './lib.mjs'
+import { IDS } from '../../src/dev/fixture/personas.js'
+
+const server = await startFixtureServer()
+const browser = await launchBrowser()
+const page = await browser.newPage({ timezoneId: 'America/Los_Angeles' })
+page.on('pageerror', e => console.log(e.message))
+page.setDefaultTimeout(7000)
+await page.clock.setFixedTime(new Date('2027-01-09T20:00:00Z'))
+const failed = []
+const check = (label, ok, value) => {
+  console.log(ok ? 'PASS' : 'FAIL', label, value)
+  if (!ok) failed.push(label)
+}
+const open = async (path, as = 'admin') => {
+  await page.goto(server.origin+path+'?__fx=persona:'+as+',mig:all')
+  await waitForFixture(page)
+}
+const text = selector => page.locator(selector).first().textContent()
+async function pick() {
+  await page.fill('.mha-search','Kickoff')
+  await page.click('.mha-result')
+}
+try {
+  await open('/_fixture','student')
+  await page.evaluate(id => {
+    const fx = window.__fx
+    fx.reset()
+    const db = fx.db
+    Object.assign(db.profiles.find(p => p.id === id), { full_name:'Kickoff Tester', nickname:null })
+    for (const table of ['attendance_events','session_reviews','signout_requests','hour_adjustments','logged_hours']) db[table] = []
+    for (let i=0; i<4; i++) db.attendance_events.push({
+      user_id:id, id:crypto.randomUUID(), type:i%2?'out':'in', category:'build',
+      event_time:new Date(Date.parse('2027-01-09T16:00Z')+i*3600000).toISOString()
+    })
+    db.session_reviews.push({ id:crypto.randomUUID(), user_id:id, status:'pending',
+      checkin_id:db.attendance_events[2].id, checkout_id:db.attendance_events[3].id })
+    fx.save()
+  },IDS.student)
+  await open('/my-hours','student')
+  const mine = await text('.mh-stat-value')
+  check('My Hours', mine==='1h',mine)
+  await open('/hours')
+  const team = await page.locator('.board-row').filter({hasText:'Kickoff'}).locator('.board-total').textContent()
+  check('Team Hours',team==='1h',team)
+  await open('/display')
+  await page.locator('.pb-name-btn').filter({hasText:'Kickoff'}).first().click()
+  const board = await text('.ah-chip-grand .ah-chip-val')
+  check('Presence history',board==='1h',board)
+  await open('/verify-hours')
+  await pick()
+  const admin = await text('.mha-head-note')
+  check('admin excludes the hour awaiting review',admin.includes('1h computed'),admin)
+  await open('/reports')
+  await page.locator('.rp-tab',{hasText:'Exports'}).click()
+  await page.locator('.rp-filters select').first().selectOption(IDS.student)
+  await page.uncheck('.rp-check input')
+  const [file] = await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'CSV'}).click()])
+  const lines = (await readFile(await file.path(),'utf8')).trim().split(/\r?\n/)
+  check('Reports CSV excluding pending',lines.length===2 && Number(lines[1].split('","')[6])===1,lines[1])
+  // Fail the review read, not the attendance read. A partial ledger would show 2h.
+  await page.route('**/src/dev/fixture/client.js*', async route => {
+    const response = await route.fetch()
+    const body = await response.text()
+    await route.fulfill({ response, body:body + `
+      const from = supabase.from
+      supabase.from = table => {
+        if (table !== 'session_reviews') return from(table)
+        const query = from(table)
+        query.then = (ok, bad) => Promise.resolve({data:null,error:{message:'Lost reviews'}}).then(ok,bad)
+        return query
+      }` })
+  })
+  for (const [path, as, selector] of [
+    ['/my-hours','student','.mh-loading[role=alert], .mh-stat-value'],
+    ['/hours','admin','.board-loading[role=alert], .board-total-grand'],
+    ['/verify-hours','admin','.mha [role=alert], .mha-head-note'],
+    ['/display','admin','.ah-error, .ah-chip-grand'],
+  ]) {
+    await open(path,as)
+    if (path==='/verify-hours') await pick()
+    if (path==='/display') await page.locator('.pb-name-btn').filter({hasText:'Kickoff'}).first().click()
+    const result = await text(selector)
+    check(path+' with dropped reviews',/reload|lost reviews/i.test(result),result)
+  }
+  await page.unrouteAll()
+  await open('/_fixture','student')
+  await page.evaluate(id => {
+    window.__fx.insert('attendance_events',{ user_id:id, type:'in', event_time:'2027-01-09T19:30:00Z', category:'build',location:'shop-main',method:'nfc' })
+  },IDS.student)
+  await open('/checkin','student')
+  await page.fill('.so-note','Tested the drive train')
+  await page.check('.so-check input')
+  await page.evaluate(() => {
+    const client = window.__fx.supabase, rpc = client.rpc
+    client.rpc = async (...args) => {
+      const result = await rpc(...args)
+      if (args[0]==='request_signout' && !result.error) return {data:null,error:{message:'Failed to fetch'}}
+      return result
+    }
+  })
+  await page.click('.so-submit')
+  const receipt = await text('.checkin-pending, .so-problem, .checkin-fault')
+  const n = await page.evaluate(() => window.__fx.rows('signout_requests').length)
+  check('lost reply after request committed',n===1 && /waiting|no signal/i.test(receipt),[n,receipt.slice(0,100)])
+  await page.getByText('Try again',{exact:true}).click()
+  await page.waitForSelector('.checkin-pending')
+  check('recovery re-reads without resubmitting',await page.evaluate(() => window.__fx.calls.filter(c => c.name==='request_signout').length===1),n)
+  // At noon after spring forward, LA midnight is still PST, even on a UTC device.
+  const utc = await browser.newPage({timezoneId:'UTC'})
+  await utc.clock.setFixedTime(new Date('2027-03-14T19:00Z'))
+  await utc.goto(server.origin+'/_fixture?__fx=persona:mentor,mig:all,reset')
+  await waitForFixture(utc)
+  await utc.evaluate(id => {
+    window.__fx.db.signout_requests = ['07:45','08:15'].map(t => ({
+      member_id:id, id:crypto.randomUUID(), status:'approved', decided_at:'2027-03-14T'+t+':00Z'
+    }))
+    window.__fx.save()
+  }, IDS.student)
+  await utc.goto(server.origin+'/signouts')
+  await utc.waitForSelector('[data-decision]')
+  const decisions = await utc.locator('[data-decision]').allTextContents()
+  check('Decided today excludes LA Saturday 23:45',decisions.length===1 && decisions[0].includes('12:15'),decisions)
+  await utc.close()
+  assert.deepEqual(failed,[])
+} catch (error) { console.error(page.url(), (await page.locator('body').innerText()).slice(0,360)); throw error
+} finally {
+  await browser.close()
+  await server.stop()
+}

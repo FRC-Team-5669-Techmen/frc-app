@@ -1,7 +1,7 @@
 // Accountability / eligibility helpers — hour goals, anomaly detection, and the
 // attendance-vs-hours split. Pure functions (no React/Supabase); builds on the
 // session derivation in hoursUtils.
-import { sessionsFromEvents, laDateKey } from './hoursUtils'
+import { compareEvents, sessionsFromEvents, laDateKey } from './hoursUtils'
 import { CATEGORIES } from './categories'
 
 const ALL_CATEGORY_KEYS = CATEGORIES.map(c => c.key)
@@ -63,7 +63,7 @@ export function hoursTowardGoal(stats, goal) {
 //                currently geofence-exempt (checked in without location proof).
 export function detectAnomalies(events, { exempt = false } = {}) {
   const out = []
-  const sorted = [...events].sort((a, b) => new Date(a.event_time) - new Date(b.event_time))
+  const sorted = [...events].sort(compareEvents)
 
   // double_in: an IN arrives while a prior IN is still open.
   let openIn = null

@@ -13,6 +13,7 @@ import { startOfTodayISO, fmtClock } from './presence'
 import { displayName } from './names'
 import { currentStatus } from './attendanceState'
 import { checkOutFromDashboard, dashboardCheckoutRow } from './attendanceCheckout'
+import { isDropped } from './readRetry'
 import { loadMySignout, requestSignout, withdrawSignout, insertOutWithNote } from './signout'
 import SignoutForm from './SignoutForm'
 import { normEmail, isHeld, syncSummary } from './ideaCerts'
@@ -193,7 +194,12 @@ export default function HomePage({ session, hasRole = () => false }) {
   // tile instead of leaving "Checked in" up with no explanation.
   async function handleCheckOut() {
     // After 0014 the button opens the note; before it, it checks out at once.
-    if (so && !so.legacy) { setCheckoutErr(null); setSoForm(true); return }
+    if (!so) {
+      setCheckoutErr('Could not check your sign-out status. Try again.')
+      await loadSo()
+      return
+    }
+    if (!so.legacy) { setCheckoutErr(null); setSoForm(true); return }
     if (acting) return
     setActing(true)
     setCheckoutErr(null)
@@ -213,11 +219,11 @@ export default function HomePage({ session, hasRole = () => false }) {
       if (direct) {
         await insertOutWithNote(supabase, dashboardCheckoutRow(uid), { note, cleanup })
       } else {
-        await requestSignout(supabase, { note, cleanup, location: 'button', source: 'button' })
+        await requestSignout(supabase, { uid, note, cleanup, location: 'button', source: 'button' })
       }
       setSoForm(false)
     } catch (err) {
-      setCheckoutErr(`Not sent${err?.code ? ` (${err.code})` : ''}. Try again, or tap your tag.`)
+      setCheckoutErr(isDropped(err) ? "No signal. Check your sign-out status before trying again." : `Not sent${err?.code ? ` (${err.code})` : ''}. Try again, or tap your tag.`)
     }
     await fetchEvents()
     await loadSo()
@@ -364,7 +370,7 @@ export default function HomePage({ session, hasRole = () => false }) {
             ) : (
               <p className="mb-nfc-hint hud-mono">Tap your NFC tag to check in</p>
             )}
-            {checkoutErr && isIn && <p className="mb-you-error" role="alert">{checkoutErr}</p>}
+            {checkoutErr && isIn && !so?.pending && <p className="mb-you-error" role="alert">{checkoutErr}</p>}
             {readFailed && !statusUnknown && (
               <p className="mb-you-note hud-mono">Could not refresh your status. Showing the last one loaded.</p>
             )}

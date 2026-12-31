@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { visiblePoll } from './visiblePoll'
 import { supabase } from './supabase'
 import { displayName } from './names'
-import { computePresenceDetail, presenceSinceISO } from './presence'
+import { computePresenceDetail, presenceSinceISO, startOfTodayISO } from './presence'
 import { fetchAllRows } from './fetchAllRows'
 import { canApproveSignouts, approveSignout, approveAllSignouts, returnSignout } from './signout'
 import { isSchemaMissing } from './schemaMissing'
@@ -25,14 +25,6 @@ function fmtLen(ms) {
   const m = Math.round(ms / 60000)
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
-function laMidnightISO() {
-  const now = new Date()
-  const la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }))
-  const offset = now.getTime() - la.getTime()
-  la.setHours(0, 0, 0, 0)
-  return new Date(la.getTime() + offset).toISOString()
-}
-
 export default function SignoutsPage({ session, hasRole = () => false }) {
   const isStaff = hasRole('mentor') || hasRole('lead') || hasRole('admin')
   const uid = session?.user?.id
@@ -51,7 +43,7 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
     const ok = await canApproveSignouts(supabase)
     setAllowed(ok)
     if (!ok) return
-    const today = laMidnightISO()
+    const today = startOfTodayISO()
     const [pend, dec, profs, evs] = await Promise.all([
       supabase.from('signout_requests')
         .select('id, member_id, note, cleanup_confirmed, requested_at, source, location, in_event_id')

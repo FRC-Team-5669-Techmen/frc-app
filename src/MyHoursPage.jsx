@@ -15,6 +15,7 @@ const fmtSessionDate = d => d.toLocaleDateString('en-US', { weekday: 'short', mo
 const fmtClock = d => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: LA })
 
 export default function MyHoursPage({ session }) {
+  const [loadFailed, setLoadFailed] = useState(false)
   const [seasons,  setSeasons]  = useState(null)
   const [events,   setEvents]   = useState(null)
   const [logged,   setLogged]   = useState(null)
@@ -33,17 +34,23 @@ export default function MyHoursPage({ session }) {
   }
 
   useEffect(() => {
+    let live = true
     const uid = session.user.id
+    setEvents(null)
     Promise.all([
       supabase.from('seasons').select('*').order('start_date', { ascending: false }),
       // Paged: an unranged select stops silently at the API's max rows, which
       // would drop the newest check-ins from the list and every total at once.
       withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, type, event_time, category, manual_entry" + pauseFields).eq('user_id', uid).order('event_time').order('id'))),
-      supabase.from('logged_hours').select('type, hours, date').eq('member_id', uid).eq('status', 'verified'),
-      supabase.from('session_reviews').select('checkout_id, status').eq('user_id', uid).in('status', ['pending', 'voided']),
+      fetchAllRows(() => supabase.from('logged_hours').select('id, type, hours, date').eq('member_id', uid).eq('status', 'verified').order('id')),
+      fetchAllRows(() => supabase.from('session_reviews').select('id, checkout_id, status').eq('user_id', uid).in('status', ['pending', 'voided']).order('id')),
       supabase.from('hour_goals').select('member_id, season_id, target_hours, categories'),
-      supabase.from('hour_adjustments').select('id, category, hours, reason, created_at').eq('member_id', uid).order('created_at', { ascending: false }),
-    ]).then(([{ data: s }, { data: ae }, { data: lh }, { data: sr }, { data: hg }, { data: adj }]) => {
+      fetchAllRows(() => supabase.from('hour_adjustments').select('id, category, hours, reason, created_at').eq('member_id', uid).order('created_at', { ascending: false }).order('id')),
+    ]).then(results => {
+      if (!live) return
+      if (results.some(r => r.error)) { setLoadFailed(true); return }
+      setLoadFailed(false)
+      const [{ data: s }, { data: ae }, { data: lh }, { data: sr }, { data: hg }, { data: adj }] = results
       setSeasons(s ?? [])
       setEvents(ae ?? [])
       setLogged(lh ?? [])
@@ -52,6 +59,7 @@ export default function MyHoursPage({ session }) {
       setAdjustments(adj ?? [])
     })
     loadCorrections(uid)
+    return () => { live = false }
   }, [session.user.id])
 
   // Every number and every session row on the page comes out of one pure
@@ -64,6 +72,7 @@ export default function MyHoursPage({ session }) {
     [seasons, events, logged, reviews, goals, adjustments, corrections, session.user.id]
   )
 
+  if (loadFailed) return <div className="mh-loading" role="alert">Hours could not load. Reload to try again.</div>
   if (!model) {
     return <div className="mh-loading"><div className="mh-spinner" /></div>
   }

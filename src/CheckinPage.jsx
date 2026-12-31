@@ -95,6 +95,10 @@ export default function CheckinPage({ session }) {
   // The code (or message) of the error behind a 'System fault', shown on that
   // screen so a student has something specific to tell a mentor.
   const [fault, setFault] = useState(null)
+  function showFault(err) {
+    setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
+    setStatus('error')
+  }
   // Sign-out requests (0014). `returned` is the reason a mentor sent the last
   // request back ('' when none was given), null when nothing was sent back.
   const [returned, setReturned] = useState(null)
@@ -163,8 +167,7 @@ export default function CheckinPage({ session }) {
       await insertEvent('out')
     } catch (err) {
       console.error(err)
-      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
-      setStatus('error')
+      showFault(err)
     } finally {
       setActing(false)
     }
@@ -225,8 +228,7 @@ export default function CheckinPage({ session }) {
       // (season-day drill, ledger 0044). The re-read writes nothing.
       if (err?.code === '22023') { setActing(false); await arrive({ revisit: true }); return }
       console.error(err)
-      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
-      setStatus('error')
+      showFault(err)
     } finally {
       setActing(false)
     }
@@ -294,12 +296,13 @@ export default function CheckinPage({ session }) {
     setSoError(null)
     try {
       if (staffSelf) { await insertEvent('out', null, { note, cleanup }); return }
-      const r = await requestSignout(supabase, { note, cleanup, location: loc, source: 'nfc' })
+      const r = await requestSignout(supabase, { uid: session.user.id, note, cleanup, location: loc, source: 'nfc' })
       if (r.mode === 'legacy') { await insertEvent('out'); return }
       setPending(r.row)
       setStatus('pending')
     } catch (err) {
       console.error(err)
+      if (isDropped(err)) { showFault(err); return }
       if (err?.code === 'P0002') { setActing(false); arrive({ revisit: true }); return }
       setSoError(`Not sent${err?.code ? ` (${err.code})` : ''}. Try again.`)
     } finally {
@@ -434,8 +437,7 @@ export default function CheckinPage({ session }) {
       }
     } catch (err) {
       console.error(err)
-      setFault(isDropped(err) ? DROPPED_FAULT : err?.code || err?.message || null)
-      setStatus('error')
+      showFault(err)
     } finally {
       busy.current = false
     }

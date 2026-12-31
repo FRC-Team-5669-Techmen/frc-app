@@ -84,6 +84,7 @@ function downloadCsv(lines, filename) {
 export default function HoursBoard({ hasRole = () => false }) {
   const isAdmin = hasRole('admin')
   const isStaff = hasRole('mentor') || hasRole('lead') || hasRole('admin')
+  const [loadFailed, setLoadFailed] = useState(false)
   const [seasons,   setSeasons]   = useState(null)
   const [profiles,  setProfiles]  = useState(null)
   const [allEvents, setAllEvents] = useState(null)
@@ -106,14 +107,14 @@ export default function HoursBoard({ hasRole = () => false }) {
 
   // Reloads only the volatile data (events + the review-exclusion map) after a
   // staff adjustment; the season selection and tabs are left untouched. A
-  // failed re-read keeps the board it already has rather than zeroing it: an
+  // failed re-read hides the board rather than zeroing it: an
   // empty ledger here would read as every member at 0 hours.
   async function reloadEvents() {
     const [ae, sr] = await Promise.all([
       readEvents(),
       readReviews(),
     ])
-    if (ae.error || sr.error) return
+    if (ae.error || sr.error) { setLoadFailed(true); return }
     setAllEvents(ae.data ?? [])
     const excMap = {}
     for (const row of sr.data ?? []) (excMap[row.user_id] ??= new Set()).add(row.checkout_id)
@@ -129,7 +130,10 @@ export default function HoursBoard({ hasRole = () => false }) {
       readReviews(),
       supabase.from('hour_goals').select('member_id, season_id, target_hours, categories'),
       fetchAllRows(() => supabase.from('hour_adjustments').select('id, member_id, category, hours, created_at').order('created_at').order('id')),
-    ]).then(([{ data: s }, { data: p }, { data: ae }, { data: lh }, { data: sr }, { data: hg }, { data: adj }]) => {
+    ]).then(results => {
+      if (results.some(r => r.error)) { setLoadFailed(true); return }
+      setLoadFailed(false)
+      const [{ data: s }, { data: p }, { data: ae }, { data: lh }, { data: sr }, { data: hg }, { data: adj }] = results
       const seas = s ?? []
       setSeasons(seas)
       setProfiles(p ?? [])
@@ -421,6 +425,7 @@ export default function HoursBoard({ hasRole = () => false }) {
     )
   }
 
+  if (loadFailed) return <div className="board-loading" role="alert">Hours could not load. Reload to try again.</div>
   if (!rows) {
     return <div className="board-loading"><div className="board-spinner" /></div>
   }

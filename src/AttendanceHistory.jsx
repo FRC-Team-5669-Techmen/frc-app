@@ -141,12 +141,7 @@ export default function AttendanceHistory({
 }
 
 // One member's history, loaded on demand: the presence board's name-click.
-// Reads only what Team Hours already reads (attendance_events, session_reviews,
-// seasons) for this one member, and opens on the same period Team Hours opens
-// on (defaultHistorySeason). Degrades the way HoursBoard does: a failed seasons
-// or session_reviews read means all time / no review flags, while a failed
-// attendance_events read -- the history itself -- shows its error.
-//
+// Every input must load before showing a total.
 // Every page of the member's ledger (src/fetchAllRows.js), so nothing falls off
 // at the API's row cap; a failed page is the error, never a shorter history.
 // Read newest first as before; sessionsFromEvents sorts regardless.
@@ -163,10 +158,12 @@ export function MemberAttendanceHistory({ memberId, name, onClose, banner = null
         .eq('user_id', memberId)
         .order('event_time', { ascending: false })
         .order('id'))),
-      supabase.from('session_reviews').select('checkout_id').eq('user_id', memberId).in('status', ['pending', 'voided']),
-    ]).then(([{ data: seas }, { data: events, error: eErr }, { data: reviews }]) => {
+      fetchAllRows(() => supabase.from('session_reviews').select('id, checkout_id').eq('user_id', memberId).in('status', ['pending', 'voided']).order('id')),
+    ]).then(results => {
+      const [{ data: seas }, { data: events }, { data: reviews }] = results
+      const eErr = results.find(r => r.error)?.error
       if (!live) return
-      if (eErr) { setState({ loading: false, error: eErr.message, groups: null, season: null }); return }
+      if (eErr) { setState({ loading: false, error: 'Hours could not load. Reload to try again.', groups: null, season: null }); return }
       const season = defaultHistorySeason(seas ?? [])
       const excluded = new Set((reviews ?? []).map(r => r.checkout_id))
       setState({

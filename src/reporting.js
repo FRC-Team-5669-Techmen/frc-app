@@ -190,6 +190,7 @@ export function letterData(rows, { memberId, memberName, from, to, categories })
 }
 
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
+const round2 = n => Math.round(n * 100) / 100
 const fmtH = n => (n % 1 === 0 ? `${n}` : n.toFixed(2))
 
 // Self-contained printable HTML for a service-hour verification letter. Rendered
