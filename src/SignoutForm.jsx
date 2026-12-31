@@ -19,9 +19,9 @@ function speechCtor() {
 export default function SignoutForm({
   onSubmit, busy = false, error = null, returnedReason = null,
   submitLabel = 'Ask to sign out', hint = 'Your hours stop when a mentor approves.',
-  requireCleanup = true, onCancel = null, compact = false,
+  requireCleanup = true, onCancel = null, compact = false, initialNote = '',
 }) {
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(initialNote)
   const [cleanup, setCleanup] = useState(false)
   const [problem, setProblem] = useState(null)
   const [listening, setListening] = useState(false)

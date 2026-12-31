@@ -145,18 +145,18 @@ begin
   select * into f from t24_fx;
   select count(distinct lower(u.email)) into admins from public.member_roles x join auth.users u on u.id = x.member_id
    where x.role = 'admin' and u.email is not null;
-  r := pg_temp.exec_as(who, $q$insert into public.access_requests (email, full_name, requested_role, note) values ('kim.newparent@example.invalid', 'Kim Dinh', 'parent', 'Joseph Tran mom')$q$, 'kim.newparent@example.invalid');
+  r := pg_temp.exec_as(who, $q$insert into public.access_requests (email, full_name, requested_role, note) values ('kim.newparent@example.invalid', 'Kim Newparent', 'parent', 'Felix Tran mom')$q$, 'kim.newparent@example.invalid');
   select count(*) into n1 from public.notice_outbox where kind = 'access_request' and subject like '%kim.newparent@example.invalid%';
   perform pg_temp.rec(4, 'a new access request queues one email to each admin, naming the requester and the page',
     r = 'ok' and admins >= 1 and n1 = admins
-    and (select bool_and(body like '%Kim Dinh%' and body like '%/access-requests%') from public.notice_outbox where kind = 'access_request'),
+    and (select bool_and(body like '%Kim Newparent%' and body like '%/access-requests%') from public.notice_outbox where kind = 'access_request'),
     format('%s; admins %s, emails %s', r, admins, n1));
   perform pg_temp.rec(5, 'each admin also gets a notice in the app',
     (select count(*) from public.member_notices where kind = 'access_request') = (select count(distinct member_id) from public.member_roles where role = 'admin'),
     '');
   -- Denied, then asked again the same day: the request lands, no new email.
   update public.access_requests set status = 'denied' where email = 'kim.newparent@example.invalid';
-  r2 := pg_temp.exec_as(who, $q$insert into public.access_requests (email, full_name) values ('kim.newparent@example.invalid', 'Kim Dinh')$q$, 'kim.newparent@example.invalid');
+  r2 := pg_temp.exec_as(who, $q$insert into public.access_requests (email, full_name) values ('kim.newparent@example.invalid', 'Kim Newparent')$q$, 'kim.newparent@example.invalid');
   select count(*) into n2 from public.notice_outbox where kind = 'access_request' and subject like '%kim.newparent@example.invalid%';
   perform pg_temp.rec(6, 'a second request from the same address the same day lands but emails nobody again',
     r2 = 'ok' and (select count(*) from public.access_requests where email = 'kim.newparent@example.invalid') = 2 and n2 = n1, format('%s; emails %s -> %s', r2, n1, n2));

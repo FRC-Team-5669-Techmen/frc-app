@@ -83,6 +83,6 @@ readable by Claude, before Beach Blitz (Oct 30 to Nov 1).
   and an Add someone list. Scouting and the Match log link admins straight
   to their card.
 - Through the connector, at his word: Can log robot matches granted to the
-  drive team (Mathias Garcia, Julian Romo, Matthew Perez), and his five
+  drive team (three students), and his five
   observation ideas filed as requests for the scouting lead (Passes balls,
   Passes from, Passes land where aimed, Plays defense, Handles HUB shifts).

@@ -172,8 +172,7 @@ try {
   await page.click('.so-submit')
   const receipt = await text('.checkin-pending, .so-problem, .checkin-fault')
   const n = await page.evaluate(() => window.__fx.rows('signout_requests').length)
-  check('lost reply after request committed',n===1 && /waiting|no signal/i.test(receipt),[n,receipt.slice(0,100)])
-  await page.getByText('Try again',{exact:true}).click()
+  check('lost reply after request committed',n===1 && /waiting/i.test(receipt),[n,receipt.slice(0,100)])
   await page.waitForSelector('.checkin-pending')
   check('recovery re-reads without resubmitting',await page.evaluate(() => window.__fx.calls.filter(c => c.name==='request_signout').length===1),n)
   // The fixture has no cron. Apply the exact OUT / review / withdrawal

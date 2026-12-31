@@ -38,3 +38,6 @@ export const NO_SIGNAL = Object.freeze({
   heading: 'No signal',
   detail: 'Your phone lost its connection, so this may not have been saved. Move closer to the Wi-Fi or turn on cellular data, then tap Try again. It checks where you stand before anything else.',
 })
+
+// The same, inside a note form: the words typed are still there.
+export const NO_SIGNAL_NOTE = 'No signal, so this may not have been saved. Move closer to the Wi-Fi or turn on cellular data, then tap again. Your note is still here.'

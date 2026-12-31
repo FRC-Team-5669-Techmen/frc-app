@@ -13,8 +13,8 @@
 // check out exactly as they always have.
 
 import { isSchemaMissing } from './schemaMissing'
-import { isDropped, retryRead } from './readRetry.js'
 import { recordAttendance } from './attendanceRecord.js'
+import { retryRead, isDropped } from './readRetry.js'
 
 export const NOTE_MIN = 3
 export const NOTE_MAX = 1000
@@ -144,8 +144,8 @@ export function meetingWindowOpen(meeting, now = Date.now()) {
 }
 
 // ── FLL ────────────────────────────────────────────────────────────────────
-// Switch to FLL: one call closes the build session (with credit) and opens the
-// volunteer one. -> { mode: 'switch' } | { mode: 'legacy' }
+// Switch to FLL (handbook Section 7, 0069): one call closes the build session
+// with its note, with credit and no approval, and opens the volunteer one. -> { mode: 'switch' } | { mode: 'legacy' }
 export async function switchToFll(client, { location, geoOk, note = null }) {
   const { error } = await client.rpc('switch_to_fll', { p_location: location ?? null, p_geo_ok: geoOk ?? null, p_note: note })
   if (error) {
@@ -163,6 +163,19 @@ export async function insertOutWithNote(client, row, { note, cleanup }) {
   if (error && isSchemaMissing(error)) ({ error } = await recordAttendance(client, row))
   if (error) throw error
 }
+
+// The member's newest attendance row, read after a write that got no answer or
+// was refused: Wi-Fi can drop the answer to a write that landed, and the retry
+// is then refused. Null when it cannot be read.
+export async function newestEvent(client, uid) {
+  const { data, error } = await retryRead(() => client.from('attendance_events')
+    .select('type, category, event_time').eq('user_id', uid)
+    .order('event_time', { ascending: false }).order('id', { ascending: false }).limit(1))
+  return error ? null : data?.[0] ?? null
+}
+
+// True for the errors that can hide a write that already landed.
+export const maybeLanded = (err) => isDropped(err) || err?.code === '42501' || err?.code === 'P0002'
 
 // Staff close their own session directly (the server lets them); everyone
 // else asks. Read from the member's own role rows.

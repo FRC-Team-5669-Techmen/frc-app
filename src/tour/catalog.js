@@ -20,7 +20,7 @@ const core = [
     path: '/dashboard',
     target: 'status-card',
     title: 'Check in at the door',
-    text: 'Tap the FRC door tag at the shop. Confirm check-in and wait for the receipt. The FLL room tag records volunteer time separately. Finish build sign-out approval before scanning for FLL. Read your live status here.',
+    text: 'Tap the FRC door tag at the shop. Confirm check-in and wait for the receipt. The FLL room tag records volunteer time separately. With FRC hours open, the FLL tag switches you over with a short note. Read your live status here.',
     exercise: 'attendance',
   },
   {
@@ -28,7 +28,7 @@ const core = [
     path: '/dashboard',
     target: 'status-card',
     title: 'Leave with a sign-out',
-    text: 'Tap the tag again or use Check out on Home. Write what you did and confirm cleanup. A student build session stays open until an approver approves. FLL and staff sign out directly.',
+    text: 'Tap the tag again or use Check out on Home. Write what you did and confirm cleanup. A student build session stays open until an approver approves. FLL and staff sign out directly, and moving to FLL needs no approval.',
     exercise: 'checkout',
   },
   {

@@ -142,10 +142,8 @@ try {
     }
   })
   await p.click('.so-submit')
-  await p.waitForSelector('.checkin-fault')
-  assert.match(await p.textContent('.checkin-fault'),/No signal/)
-  await p.getByText('Try again',{exact:true}).click()
-  await p.waitForSelector('.checkin-duplicate')
+  await p.waitForSelector('.checkin-checkout')
+  assert.match(await p.textContent('.checkin-status'),/CHECKED OUT/)
   assert.deepEqual((await ledger(p)).map(e=>e.type),['in','out'])
   console.log('PASS lost FLL OUT reply, no double write')
 } catch(e) {

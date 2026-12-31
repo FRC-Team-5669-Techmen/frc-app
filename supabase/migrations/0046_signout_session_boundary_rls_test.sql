@@ -40,8 +40,9 @@ begin
  perform pg_temp.rec(3,'a second IN cannot replace an open build session',v='err:22023',v);
  -- Remove a permissive mutant write so every later check has its own fixture.
  delete from public.attendance_events where user_id=x.s and id<>old_in;
- v := pg_temp.call_as(x.s,$q$select public.switch_to_fll('fll-room',true,'Helped with FLL')::text$q$);
- perform pg_temp.rec(4,'the FLL transition cannot close unapproved build hours',v='err:42501' and exists(select 1 from public.signout_requests where id=req and status='pending') and (select count(*) from public.attendance_events where user_id=x.s)=1,v);
+ v := pg_temp.call_as(x.s,$q$select public.switch_to_fll('fll-room',true,'  ')::text$q$);
+ -- 0046 refused every student here (42501); since 0069 the switch is theirs again, with a note.
+ perform pg_temp.rec(4,'the FLL transition without a work note leaves build hours open',v in ('err:42501','err:22023') and exists(select 1 from public.signout_requests where id=req and status='pending') and (select count(*) from public.attendance_events where user_id=x.s)=1,v);
  delete from public.attendance_events where user_id=x.s and id<>old_in;
  update public.signout_requests set status='pending' where id=req;
  v := pg_temp.call_as(x.f,format($q$insert into public.attendance_events(user_id,type,method,note) values(%L,'out','nfc','  ') returning id::text$q$,x.f));
@@ -76,7 +77,7 @@ begin
  v := pg_temp.call_as(null,$q$select public.switch_to_fll('fll-room',true,'FLL note')::text$q$);
  perform pg_temp.rec(15,'anon cannot call the FLL transition',v='err:42501' and not has_function_privilege('anon','public.switch_to_fll(text,boolean,text)','execute') and has_function_privilege('authenticated','public.switch_to_fll(text,boolean,text)','execute'),v);
  v := pg_temp.call_as(x.s,$q$select public.switch_to_fll('fll-room',true,'')::text$q$);
- perform pg_temp.rec(17,'the switch checks staff authority independently of attendance triggers',v='err:42501',v);
+ perform pg_temp.rec(17,'the switch refuses an empty note whoever calls it',v in ('err:42501','err:22023'),v);
  update public.signout_requests set status='withdrawn' where member_id=x.a;
  v := pg_temp.call_as(x.s,'select public.approve_all_signouts()::text');
  perform pg_temp.rec(18,'ordinary students cannot bulk approve',v='err:42501',v);

@@ -11,7 +11,7 @@ import './Standing.css'
 // through one SQL function, family_call (migration 0017), which never shows
 // another family anything. Public by design, like /parent/<token>.
 
-const HANDBOOK_SHEET = 'https://github.com/FRC-Team-5669-Techmen/frc-app/raw/main/public/print/handbook-signature-sheet.pdf'
+const HANDBOOK_SHEET = '/print/handbook-signature-sheet.pdf'
 
 export default function FamilyPage() {
   const { token } = useParams()

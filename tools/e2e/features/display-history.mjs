@@ -30,7 +30,7 @@ import { parseHours } from './_util.mjs';
 const NON_STAFF = ['student', 'student2', 'parent'];
 // PresenceBoard's own attendance_events read (src/PresenceBoard.jsx load()).
 // category since ledger 0028c: the board shows FRC or FLL volunteer per session.
-const BOARD_COLUMNS = 'user_id, type, event_time, category';
+const BOARD_COLUMNS = 'id, user_id, type, event_time, category';
 const PAUSED_BOARD_COLUMNS = `${BOARD_COLUMNS},pauses`;
 
 async function board(t) {

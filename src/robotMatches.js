@@ -103,7 +103,7 @@ const norm = (s) => String(s ?? '').toLowerCase().normalize('NFKD').replace(/[^a
 /**
  * The member a typed crew name means. exact: the full name, nickname or
  * display name, ignoring case and punctuation. Otherwise every member whose
- * name has a word starting with each typed word ("Mathias" -> Mathias
+ * name has a word starting with each typed word ("Tobin" -> Tobin
  * Garcia), offered for confirmation, never applied silently.
  * members: [{ id, name, full_name, nickname }]
  */

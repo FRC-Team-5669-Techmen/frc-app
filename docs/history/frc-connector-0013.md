@@ -128,7 +128,7 @@ Mr. Pina pasted 0018 (its test returned 23/23 PASS on the live project), the all
 
 A read-only pass from a Claude chat on 2026-10-20 (today's sign-ins, mentors, students, the schedule, the Beach Blitz boards, the feedback inbox, a member's hours, a dry-run hours correction that wrote nothing) found three defects, fixed here:
 
-- **Names in a nickname or a school email did not match.** "Pina" missed "Mr. Pina" (nickname, no full name) and "Posada" missed both `mposada.*` accounts. `matchScore` now matches nickname words, the email's local part and its pieces, and first-initial-plus-last-name addresses; two `mposada` accounts answer ambiguous.
+- **Names in a nickname or a school email did not match.** "Pina" missed "Mr. Pina" (nickname, no full name) and a student's last name missed two school addresses that carry it. `matchScore` now matches nickname words, the email's local part and its pieces, and first-initial-plus-last-name addresses; two addresses with one last name answer ambiguous.
 - **`find_tool` ranked "void a member's session" wrong.** The `s` of the possessive stemmed to an empty string, which prefix-matched every action. Stems under two letters are dropped and a word in the action's own name now outweighs a word in its description.
 - **`trip_boards` returned the whole 58 KB board**, parent phones included, too much for a phone answer. It now returns a summary (seats, riders, unplaced, food open or claimed); `full: true` returns the whole board.
 

@@ -27,9 +27,9 @@ export function matchScore(q, m) {
   if (email && query === email) return 100
   if (query === nick || query === full) return 90
   const parts = full.split(' ').filter(Boolean)
-  // A nickname like "Mr. Pina" or "Big Brandon Carrillo" is matched word by word too.
+  // A nickname like "Mr. Pina" or "Big Otto Lindqvist" is matched word by word too.
   const nickParts = nick.split(' ').filter((w) => w.length >= 2)
-  // School addresses are first initial + last name ("mposada.2027@..."), so the local
+  // School addresses are first initial + last name ("bquillan.2027@..."), so the local
   // part, its dotted pieces, and the local part minus its first letter name the member.
   const local = email.split('@')[0] ?? ''
   const localParts = local.split(/[.\-_]/).filter((w) => w && !/^\d+$/.test(w))

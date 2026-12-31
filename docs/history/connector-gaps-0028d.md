@@ -11,8 +11,8 @@ Goal: close three connector gap reports filed from Mr. Pina's chat on
 2026-10-28, before Beach Blitz (Oct 30 to Nov 1):
 
 - **48e69e1a**: the connector could not place a student in a car seat on a
-  trip's carpool board, or move one between cars. Mathias Garcia was unplaced
-  every day and Joaquin Whittemore unplaced Friday, and inside the 72-hour
+  trip's carpool board, or move one between cars. One student was unplaced
+  every day and another unplaced Friday, and inside the 72-hour
   lock only staff can change seats.
 - **33c4a50b**: no read of which students attend each trip day by name, with
   arrival and leave times; `trip_boards` gives headcounts and car riders,
@@ -80,7 +80,7 @@ Goal: close three connector gap reports filed from Mr. Pina's chat on
   a refusal at preview offering nothing, a commit-time refusal reported as
   partial, unknown and ambiguous students and cars, a student not on the
   trip, a day not on it, not coming, family driving; the roster per day with
-  its positive control (Joaquin present Friday, absent Saturday); absences
+  its positive control (a student present Friday, absent Saturday); absences
   listed, filtered, decided together, and refused for an unknown, malformed
   or already decided id.
 - Eight permissive mutants of the new code (the group token check, the level

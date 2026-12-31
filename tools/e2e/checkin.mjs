@@ -849,7 +849,7 @@ async function runViewport(browser, origin, vp) {
     assert((await count(STUDENT)) === base, `the switch offer wrote ${(await count(STUDENT)) - base} on arrival`);
     await press(page.locator('button', { hasText: 'Switch to volunteer' }));
     await waitText('VOLUNTEER · CHECKED IN');
-    await waitText('Switched from a normal session to volunteer.');
+    await waitText('Your FRC hours ended here and count.');
     await settle();
     const added = (await events(STUDENT)).slice(base);
     assert(added.length === 2 && added[0].type === 'out' && added[1].type === 'in' && added[1].category === 'volunteer' && added[1].geo_ok == null,

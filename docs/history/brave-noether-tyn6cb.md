@@ -600,7 +600,7 @@ No SQL changed.
 ## 2026-10-06: student leads on the roster, names from the application (0010, ledger 0004)
 
 Two faults on the live Beach Blitz sign-up, reported the night the link went
-to parents. **Student leads were missing**: Seraj Arteaga and Marcos Posada
+to parents. **Student leads were missing**: two
 are students who hold lead and filed this season's application, and their
 families could not pick them. **Students showed as email addresses**:
 `_hub_student_name` read `profiles.full_name` then `nickname`, and five
@@ -747,7 +747,7 @@ select s ->> 'name' as student,
  order by 1;
 ```
 
-   Seraj Arteaga and Marcos Posada should be there with `is_lead` true, every
+   Both student leads should be there with `is_lead` true, every
    row should read `has_at_sign` false, and no row should be a joke title.
    If a name is still wrong, it is wrong on that student's application, which
    is now the source.

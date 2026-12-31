@@ -5,14 +5,14 @@ import { writeVia } from './writeVia'
 import { recordAttendance } from './attendanceRecord'
 import { captureCheckinFix, matchCheckinVenue, LOCATION_REQUIRED } from './geo'
 import { isSchemaMissing } from './schemaMissing'
-import { retryRead, isDropped, DROPPED_FAULT, NO_SIGNAL } from './readRetry'
+import { retryRead, isDropped, DROPPED_FAULT, NO_SIGNAL, NO_SIGNAL_NOTE } from './readRetry'
 import { DEFAULT_CATEGORY } from './categories'
 import {
   DUPLICATE_WINDOW_MS, ARRIVAL_HANDLED, isRevisit, nextNfcAction, statusWindowStartISO,
   readLocalTap, receiptHolds, recordLocalTap, whenForeground,
 } from './attendanceState'
 import {
-  loadMySignout, requestSignout, withdrawSignout, insertOutWithNote, isStaffMember,
+  loadMySignout, requestSignout, withdrawSignout, insertOutWithNote, isStaffMember, newestEvent, maybeLanded,
   liveMeeting, myMeetingCheckin, meetingCheckin,
 } from './signout'
 import SignoutForm from './SignoutForm'
@@ -105,6 +105,9 @@ export default function CheckinPage({ session }) {
   const [pending, setPending] = useState(null)
   const [soError, setSoError] = useState(null)
   const [staffSelf, setStaffSelf] = useState(false)
+  // The open session is FLL time: it signs out here directly, with a note, as
+  // at the FLL room (handbook Section 7), and FRC can start in one tap.
+  const [fllOpen, setFllOpen] = useState(false)
   const [meeting, setMeeting] = useState(null)   // { title, status: present|late, at }
   // After a check-in (0017 and the jobs board): no shop tools until the
   // first-two-weeks checklist is done, and the member picks a task.
@@ -145,7 +148,7 @@ export default function CheckinPage({ session }) {
       const { error } = await recordAttendance(supabase, row)
       if (error) throw error
     }
-    recordLocalTap(deviceStore(), session.user.id, newType)
+    recordLocalTap(deviceStore(), session.user.id, newType, Date.now(), DEFAULT_CATEGORY)
     setEventType(newType)
     setEventTime(now)
     setStatus('success')
@@ -212,7 +215,7 @@ export default function CheckinPage({ session }) {
       if (geo.event) {
         const r = await writeVia(supabase, 'event_venue_checkin', { p_event: geo.event.id, p_lat: geo.latitude ?? null, p_lon: geo.longitude ?? null, p_accuracy: geo.accuracy ?? null })
         if (r.error || r.via !== 'function') throw r.error || new Error('Event check-in is not set up yet.')
-        recordLocalTap(deviceStore(), session.user.id, 'in'); setCompetition(geo.event.title)
+        recordLocalTap(deviceStore(), session.user.id, 'in', Date.now(), DEFAULT_CATEGORY); setCompetition(geo.event.title)
         setEventType('in'); setEventTime(new Date()); setStatus('success')
       } else { await insertEvent('in', LOCATION_REQUIRED ? !exempt : null); afterCheckin() }
       // A team meeting on now: the same scan logs present or late (0014).
@@ -270,7 +273,9 @@ export default function CheckinPage({ session }) {
       return
     }
     setSince(next.status.since)
-    if (so.pending) { setPending(so.pending); setStatus('pending'); return }
+    const fll = next.status.last?.category === 'volunteer'
+    setFllOpen(fll)
+    if (so.pending && !fll) { setPending(so.pending); setStatus('pending'); return }
     const staff = await isStaffMember(supabase, uid)
     setStaffSelf(staff)
     if (fresh) {
@@ -295,16 +300,29 @@ export default function CheckinPage({ session }) {
     setActing(true)
     setSoError(null)
     try {
-      if (staffSelf) { await insertEvent('out', null, { note, cleanup }); return }
+      if (staffSelf || fllOpen) { await insertEvent('out', null, { note, cleanup }); return }
       const r = await requestSignout(supabase, { uid: session.user.id, note, cleanup, location: loc, source: 'nfc' })
       if (r.mode === 'legacy') { await insertEvent('out'); return }
       setPending(r.row)
       setStatus('pending')
     } catch (err) {
       console.error(err)
-      if (isDropped(err)) { showFault(err); return }
+      // A dropped answer can hide a sign-out that landed; show it, not a refusal.
+      const last = maybeLanded(err) ? await newestEvent(supabase, session.user.id) : null
+      if (last?.type === 'out') {
+        setEventType('out')
+        setEventTime(new Date(last.event_time))
+        setStatus('success')
+        return
+      }
+      // A request can land without an OUT. Keep the typed note if
+      // the read also drops, and never repeat the write automatically.
+      if (isDropped(err) && !staffSelf && !fllOpen) {
+        const so = await retryRead(() => loadMySignout(supabase, session.user.id)).catch(() => null)
+        if (so?.pending) { setPending(so.pending); setStatus('pending'); return }
+      }
       if (err?.code === 'P0002') { setActing(false); arrive({ revisit: true }); return }
-      setSoError(`Not sent${err?.code ? ` (${err.code})` : ''}. Try again.`)
+      setSoError(isDropped(err) ? NO_SIGNAL_NOTE : `Not sent${err?.code ? ` (${err.code})` : ''}. Try again.`)
     } finally {
       setActing(false)
     }
@@ -390,7 +408,7 @@ export default function CheckinPage({ session }) {
       // checked in", which is what used to put a member on the check-in screen.
       const { data: recent, error: readErr } = await retryRead(() => supabase
         .from('attendance_events')
-        .select('type, event_time')
+        .select('type, category, event_time')
         .eq('user_id', session.user.id)
         .gte('event_time', statusWindowStartISO())
         .order('event_time', { ascending: false }).order('id', { ascending: false })
@@ -398,6 +416,7 @@ export default function CheckinPage({ session }) {
 
       const next = nextNfcAction(readErr ? null : (recent ?? []), Date.now(), {
         revisit: revisit || handled.current,
+        tag: DEFAULT_CATEGORY,
         localTap: readLocalTap(deviceStore(), session.user.id),
       })
 
@@ -590,11 +609,11 @@ export default function CheckinPage({ session }) {
       <div className="checkin-wrap checkin-idle checkin-signout">
         <CheckinHeader tag="SIGN-OUT" />
         <h1 className="checkin-name">{memberName}</h1>
-        {since && <p className="checkin-status">Signed in since {fmtClockLA(since)}</p>}
+        {since && <p className="checkin-status">{fllOpen ? 'FLL' : 'Signed in'} since {fmtClockLA(since)}</p>}
         <SignoutForm
           onSubmit={submitSignout} busy={acting} error={soError} returnedReason={returned}
-          submitLabel={staffSelf ? 'Sign out' : 'Ask to sign out'}
-          hint={staffSelf ? null : 'Your hours stop when a mentor approves. Wait for it before you leave.'}
+          submitLabel={fllOpen ? 'Sign out of FLL' : staffSelf ? 'Sign out' : 'Ask to sign out'}
+          hint={fllOpen ? 'No approval needed. You can start FRC hours next.' : staffSelf ? null : 'Your hours stop when a mentor approves. Wait for it before you leave.'}
         />
         <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>
       </div>
@@ -675,6 +694,9 @@ export default function CheckinPage({ session }) {
           {tasks.map((t) => <button key={t.id} className="checkin-task" onClick={() => pickTask(t)}>{t.title}</button>)}
           {taskMsg && <p className="checkin-meeting">{taskMsg}</p>}
         </div>
+      )}
+      {!isIn && fllOpen && (
+        <button onClick={() => { setFllOpen(false); setStatus('confirm') }} style={CONFIRM_BTN_STYLE} data-start-frc>Start FRC hours</button>
       )}
       <footer className="checkin-footer" aria-hidden="true">STATUS // {isIn ? 'ON DECK' : 'CLEAR'}</footer>
       <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>

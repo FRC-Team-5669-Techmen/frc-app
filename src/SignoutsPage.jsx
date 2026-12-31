@@ -8,6 +8,7 @@ import { fetchAllRows } from './fetchAllRows'
 import { canApproveSignouts, approveSignout, approveAllSignouts, returnSignout } from './signout'
 import { isDropped } from './readRetry'
 import { isSchemaMissing } from './schemaMissing'
+import CheckinNetwork from './CheckinNetwork'
 import './SignoutsPage.css'
 
 // /signouts: the approver's queue (handbook Section 7). Mentors and the
@@ -216,6 +217,7 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
             </ul>
           )}
         </section>
+        {(hasRole('mentor') || hasRole('admin')) && <CheckinNetwork nameOf={nameOf} />}
       </div>
     </div>
   )
