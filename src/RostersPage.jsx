@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
+import { eventDayKeys } from './eventDays'
 import { displayName } from './names'
 import { isSchemaMissing } from './schemaMissing'
 import { errText } from './standing'
@@ -32,19 +33,7 @@ export const ROLES = Object.freeze([
 ])
 const roleLabel = (k) => ROLES.find((r) => r.key === k)?.label ?? k
 const fmtWhen = (iso) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
-const laDate = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
 const fmtDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
-
-function eventDays(ev) {
-  const out = []
-  let d = laDate(ev.starts_at)
-  const end = laDate(ev.ends_at)
-  while (d <= end && out.length < 7) {
-    out.push(d)
-    const n = new Date(`${d}T12:00:00Z`); n.setUTCDate(n.getUTCDate() + 1); d = n.toISOString().slice(0, 10)
-  }
-  return out
-}
 
 export default function RostersPage({ session, hasRole = () => false }) {
   const { id } = useParams()
@@ -54,6 +43,7 @@ export default function RostersPage({ session, hasRole = () => false }) {
 
 function RosterList() {
   const [events, setEvents] = useState(null)
+  const [failed, setFailed] = useState(false)
   const [missing, setMissing] = useState(false)
   useEffect(() => {
     Promise.all([
@@ -61,10 +51,12 @@ function RosterList() {
       supabase.from('event_rosters').select('event_id, posted_at'),
     ]).then(([e, r]) => {
       if (r.error && isSchemaMissing(r.error)) { setMissing(true); return }
+      if (e.error || r.error) { setFailed(true); return }
       const posted = new Set((r.data ?? []).map((x) => x.event_id))
       setEvents((e.data ?? []).filter((x) => x.kind === 'competition' || x.mandatory).map((x) => ({ ...x, posted: posted.has(x.id) })))
     })
   }, [])
+  if (failed) return <div className="st-wrap"><h1 className="st-title">Event rosters</h1><p className="st-error" role="alert">Could not load event rosters. Reload to try again.</p></div>
   if (missing) return <div className="st-wrap"><h1 className="st-title">Event rosters</h1><p className="st-muted">Not set up yet. Rosters start when migration 0016 is pasted.</p></div>
   if (!events) return <div className="st-wrap"><p className="st-muted">Loading…</p></div>
   return (
@@ -91,6 +83,7 @@ function RosterDetail({ id, uid, isStaff }) {
   const [conflicts, setConflicts] = useState([])
   const [hub, setHub] = useState({ linked: null, all: [] })
   const [msg, setMsg] = useState(null)
+  const [failed, setFailed] = useState(false)
   const [missing, setMissing] = useState(false)
 
   const load = useCallback(async () => {
@@ -104,6 +97,9 @@ function RosterDetail({ id, uid, isStaff }) {
       supabase.from('member_conflicts').select('*').eq('event_id', id).is('withdrawn_at', null),
     ])
     if (r.error && isSchemaMissing(r.error)) { setMissing(true); return }
+    const failed = !e.data || [e, r, p, prof, roleRows, att, con].some(x => x.error)
+    setFailed(failed)
+    if (failed) return
     setEv(e.data)
     setRoles(r.data ?? [])
     setPosted(p.data ?? null)
@@ -129,6 +125,7 @@ function RosterDetail({ id, uid, isStaff }) {
     await load()
   }
 
+  if (failed) return <div className="st-wrap"><h1 className="st-title">Event rosters</h1><p className="st-error" role="alert">Could not load event rosters. Reload to try again.</p></div>
   if (missing) return <div className="st-wrap"><h1 className="st-title">Event roster</h1><p className="st-muted">Not set up yet. Rosters start when migration 0016 is pasted.</p></div>
   if (!ev) return <div className="st-wrap"><p className="st-muted">Loading…</p></div>
   const nameOf = (m) => names.get(m) ?? 'Member'
@@ -252,7 +249,7 @@ function AssignForm({ eventId, members, act }) {
 }
 
 function AttendanceCard({ ev, members, attendance, act }) {
-  const days = eventDays(ev)
+  const days = eventDayKeys(ev).slice(0, 7)
   const [day, setDay] = useState(days[0])
   const mark = (m) => attendance.find((a) => a.member_id === m && a.day === day)?.status
   return (

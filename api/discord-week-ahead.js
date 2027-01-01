@@ -131,7 +131,7 @@ export default async function handler(req, res) {
     supabase.from('events')
       .select('id, title, kind, starts_at, ends_at, location, notes, mandatory, rsvp_enabled')
       .lt('starts_at', window.endUTC.toISOString())
-      .gte('ends_at', window.startUTC.toISOString())
+      .gt('ends_at', window.startUTC.toISOString())
       .order('starts_at', { ascending: true }),
     // tasks.due_date is a date column already in LA calendar terms, so it is
     // filtered on the window day keys directly. Only jobs still available carry

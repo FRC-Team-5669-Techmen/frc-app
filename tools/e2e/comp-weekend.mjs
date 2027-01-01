@@ -200,7 +200,9 @@ async function signal() {
       }
     })
     await mount(name, f)
-    await wait(page, name === 'calendar' ? '.sch-error' : '.ms-error', 'Fixture signal lost')
+    if (name === 'calendar') await wait(page, '.sch-error', 'Could not refresh the schedule')
+    else await wait(page, '.ms-error', 'Fixture signal lost')
+    eq(name + ' retry', await page.getByRole('button', { name: 'Try again' }).count(), 1)
     eq(name + ' no false empty', /No competition|No upcoming events/.test(await page.locator('body').innerText()), false)
   }
   // A new request gets an older cached result. Then all external feeds stop.

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { visiblePoll } from './visiblePoll'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { isSchemaMissing } from './schemaMissing'
@@ -37,7 +38,9 @@ const synced = (iso) => iso ? new Date(iso).toLocaleString('en-US', { month: 'sh
 
 export default function BuildPage({ today: todayIn = null }) {
   const [st, setSt] = useState({ loading: true })
-  const today = todayIn ?? laToday()
+  const [day, setDay] = useState(() => laToday())
+  useEffect(() => visiblePoll(() => setDay(laToday()), 15000), [])
+  const today = todayIn ?? day
 
   useEffect(() => {
     let live = true

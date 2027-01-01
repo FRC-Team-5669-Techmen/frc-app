@@ -9,7 +9,7 @@ import { fetchAllRows } from './fetchAllRows'
 import { weeklyHours } from './weeklyHours'
 import { useGlance } from './useGlance'
 import { fmtTime, fmtDay } from './shopStatus'
-import { startOfTodayISO, fmtClock } from './presence'
+import { fmtClock } from './presence'
 import { displayName } from './names'
 import { currentStatus } from './attendanceState'
 import { checkOutFromDashboard, dashboardCheckoutRow } from './attendanceCheckout'
@@ -127,6 +127,7 @@ export default function HomePage({ session, hasRole = () => false }) {
   const [so, setSo] = useState(null)
   const [soForm, setSoForm] = useState(false)
   const [myResp, setMyResp] = useState(undefined) // next event: 'going' | 'maybe' | 'declined' | null
+  const [failedRsvpId, setFailedRsvpId] = useState(null)
   const [rsvping, setRsvping] = useState(false)
 
   const glance = useGlance()
@@ -182,13 +183,16 @@ export default function HomePage({ session, hasRole = () => false }) {
   // My RSVP on the next event (so Going/Maybe reflect current state).
   const nextId = glance?.next?.id
   useEffect(() => {
-    if (!nextId) { setMyResp(undefined); return }
+    setMyResp(undefined)
+    if (!nextId || rsvping) return
     let active = true
-    supabase.from('event_signups').select('response')
+    const read = () => supabase.from('event_signups').select('response')
       .match({ event_id: nextId, member_id: uid }).maybeSingle()
-      .then(({ data }) => { if (active) setMyResp(data?.response ?? null) })
-    return () => { active = false }
-  }, [nextId, uid])
+      .then(({ data, error }) => { if (active) setMyResp(error ? undefined : data?.response ?? null) })
+    read()
+    const stop = visiblePoll(read, SO_POLL_MS)
+    return () => { active = false; stop() }
+  }, [nextId, uid, rsvping])
 
   // The insert's result is read now: a rejected or failed write says so on the
   // tile instead of leaving "Checked in" up with no explanation.
@@ -241,6 +245,7 @@ export default function HomePage({ session, hasRole = () => false }) {
   // RSVP write — same upsert shape as SchedulePage's upsertSignup.
   async function rsvp(response) {
     if (!nextId || rsvping) return
+    setFailedRsvpId(null)
     setRsvping(true)
     const next = myResp === response ? null : response // tap again to clear
     const { error } = next === null
@@ -251,9 +256,7 @@ export default function HomePage({ session, hasRole = () => false }) {
           values: { event_id: nextId, member_id: uid, response: next, updated_at: new Date().toISOString() },
           options: { onConflict: 'event_id,member_id' } })
     setRsvping(false)
-    // Show the answer only once it saved: a failed write keeps the old one.
-    if (error) return
-    setMyResp(next)
+    if (error) setFailedRsvpId(nextId)
   }
 
   if (allEvents === null) {
@@ -261,7 +264,6 @@ export default function HomePage({ session, hasRole = () => false }) {
   }
 
   // ── YOU: the shared rule (attendanceState), the same one the tag reads ──
-  const startOfToday = new Date(startOfTodayISO())
   const status = currentStatus(allEvents)
   const isIn = status.checkedIn
   const sentBack = isIn && !so?.pending && so?.returned && status.since
@@ -295,8 +297,7 @@ export default function HomePage({ session, hasRole = () => false }) {
   const shop = glance?.shop
   const next = glance?.next
   const present = glance?.present ?? 0
-  const nextIsToday = next && next.starts_at >= startOfTodayISO()
-    && new Date(next.starts_at) < new Date(startOfToday.getTime() + 86400000)
+  const nextIsToday = glance?.nextIsToday
 
   return (
     <div className="home-wrap">
@@ -390,13 +391,13 @@ export default function HomePage({ session, hasRole = () => false }) {
                   {present > 0 ? <><span className="hud-tnum">{present}</span> checked in</> : 'No one in yet'}
                 </span>
               </>
-            ) : <span className="mb-tile-detail hud-mono">…</span>}
+            ) : <span className="mb-tile-detail hud-mono">{glance?.error || '…'}</span>}
           </Link>
 
           {/* Next Up */}
           <section className="mb-tile mb-next">
             <span className="mb-tile-eyebrow">Next Up</span>
-            {next ? (
+            {glance?.error ? <span role="alert">{glance.error}</span> : !glance ? '…' : next ? (
               <>
                 <Link to="/schedule" className="mb-next-body">
                   <span className="mb-tile-detail hud-mono">
@@ -410,6 +411,7 @@ export default function HomePage({ session, hasRole = () => false }) {
                   <button className={`mb-rsvp-btn${myResp === 'maybe' ? ' on' : ''}`}
                     onClick={() => rsvp('maybe')} disabled={rsvping || myResp === undefined}>Maybe</button>
                 </div>
+                {failedRsvpId === nextId && <span role="alert">Could not confirm your RSVP. Check the schedule.</span>}
               </>
             ) : (
               <span className="mb-tile-detail hud-mono mb-next-none">No upcoming events</span>

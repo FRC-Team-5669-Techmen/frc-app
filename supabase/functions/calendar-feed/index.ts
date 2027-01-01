@@ -121,11 +121,12 @@ Deno.serve(async (req) => {
 
   let rows = events ?? []
   if (scope === 'mine') {
-    const { data: signups } = await admin
+    const { data: signups, error: signupErr } = await admin
       .from('event_signups')
       .select('event_id')
       .eq('member_id', member.id)
       .eq('response', 'going')
+    if (signupErr) return plain('Failed to load RSVPs', 500)
     const going = new Set((signups ?? []).map((s) => s.event_id))
     rows = rows.filter((ev) => SHOP_OPEN_KINDS.includes(ev.kind) || going.has(ev.id))
   }
