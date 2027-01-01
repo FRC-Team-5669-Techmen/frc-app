@@ -13,6 +13,8 @@
 //                              compactMatches (pickRank.js) reads both alike
 //
 // Team ids stay strings here so offseason B robots ("4414B") survive parsing.
+import { uniqueMatches } from './results.js'
+
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const TEAM_LINK = /<a href="\/team\/(\d+[A-Z]?)\/\d+">\s*([0-9]+[A-Z]?)(?:<br>([^<]*))?<\/a>/g
 const text = s => String(s ?? '').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/\s+/g, ' ').trim()
@@ -21,19 +23,17 @@ export const levelOf = key => (/_qm\d+$/.test(key) ? 'qm' : /_(sf|f|qf|ef)\d+m\d
 
 export function parseEvent(html, key) {
   const matches = []
-  const seen = new Set()
   const rowRe = /<tr class="visible-lg">([\s\S]*?)<\/tr>/g
   let m
   while ((m = rowRe.exec(html))) {
     const row = m[1]
     const km = /href="\/match\/([a-z0-9_]+)"/i.exec(row)
-    if (!km || seen.has(km[1])) continue
+    if (!km) continue
     const cells = [...row.matchAll(/<td[^>]*class="(red|blue)[^"]*"[^>]*>[\s\S]*?<a href="\/team\/\d+\/\d+"[^>]*>([0-9]+[A-Z]?)<\/a>/g)]
     const red = cells.filter(c => c[1] === 'red').map(c => c[2])
     const blue = cells.filter(c => c[1] === 'blue').map(c => c[2])
     const score = color => { const s = new RegExp(`<td[^>]*class="${color}Score[^"]*"[^>]*>[\\s\\S]*?<span[^>]*>(-?\\d+)<\\/span>`).exec(row); return s ? Number(s[1]) : null }
     if (!red.length || !blue.length) continue
-    seen.add(km[1])
     const k = km[1]
     const lv = levelOf(k)
     matches.push({ key: k, level: lv === 'pm' ? 'other' : lv, red: { teams: red, score: score('red') }, blue: { teams: blue, score: score('blue') } })
@@ -61,7 +61,7 @@ export function parseEvent(html, key) {
     start = dm ? `${dm[5]}-${String(MONTHS.indexOf(dm[1]) + 1).padStart(2, '0')}-${String(dm[2]).padStart(2, '0')}` : null
   }
   const title = text(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').replace(/\s*-\s*The Blue Alliance\s*$/, '').trim() || key
-  return { key, title, start, end: end ?? start, teams, matches, alliances: alliances.filter(Boolean) }
+  return { key, title, start, end: end ?? start, teams, matches: uniqueMatches(matches), alliances: alliances.filter(Boolean) }
 }
 
 /** The event keys a team page lists for one season. */
@@ -69,7 +69,7 @@ export function parseTeamEvents(html, year = 2026) {
   return [...new Set([...html.matchAll(new RegExp(`/event/(${year}[a-z0-9]+)`, 'g'))].map(x => x[1]))]
 }
 
-const LEVEL = v => { const s = text(v).replace(/\s+/g, ''); return /^level[123]$/i.test(s) ? `Level${s.slice(-1)}` : 'None' }
+const LEVEL = v => { const s = text(v).replace(/\s+/g, ''); return /^level[123]$/i.test(s) ? `Level${s.slice(-1)}` : /^none$/i.test(s) ? 'None' : null }
 const num = v => { const m = /-?\d+/.exec(text(v)); return m ? Number(m[0]) : null }
 
 /**

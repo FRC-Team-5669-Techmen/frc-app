@@ -44,8 +44,9 @@ export function scheduleFrom(feed) {
   return uniqueMatches(feed?.matches).flatMap(m => {
     const n = /_qm(\d+)$/.exec(m?.key ?? '')?.[1]
     if (!n) return []
-    const red = (m.alliances?.red?.teams ?? []).map(Number), blue = (m.alliances?.blue?.teams ?? []).map(Number)
-    return [{ key: `qm${n}`, n: Number(n), red, blue, played: scored(m.alliances) }]
+    const sides = m.alliances ?? m
+    const red = (sides.red?.teams ?? []).map(Number), blue = (sides.blue?.teams ?? []).map(Number)
+    return [{ key: `qm${n}`, n: Number(n), red, blue, played: scored(sides) }]
   }).sort((a, b) => a.n - b.n)
 }
 

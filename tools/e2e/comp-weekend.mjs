@@ -1,7 +1,7 @@
 // node tools/e2e/comp-weekend.mjs   (optional FROM and TO for one segment)
 import assert from 'node:assert/strict'
 import { launchBrowser, startFixtureServer, waitForFixture } from './lib.mjs'
-import { eventId, id, key, fixture, expected } from './weekend-event.mjs'
+import { eventId, id, key, fixture, expected, availabilityAfterOne } from './weekend-event.mjs'
 
 const server = await startFixtureServer({ port: 5472 })
 const browser = await launchBrowser()
@@ -42,9 +42,9 @@ async function device(name) {
 async function mount(name, f, path = routes[name], inject = '') {
   const page = pages[name]
   await page.evaluate(() => window.go('/robot'))
-  await page.waitForFunction(() => !document.querySelector('.ms-wrap,.ba-wrap,.stg-wrap,.pd-wrap,.sc-wrap,.pk-wrap,[data-testid=trip-board]'))
+  await page.waitForFunction(() => !document.querySelector('.sch-wrap,.ms-wrap,.ba-wrap,.stg-wrap,.pd-wrap,.sc-wrap,.pk-wrap,[data-testid=trip-board]'))
   await page.clock.setFixedTime(new Date(f.now))
-  await page.evaluate(({ f, path, inject }) => {
+  await page.evaluate(({ f, path, inject, name }) => {
     const fx = window.__fx
     if (!window.game) {
       fx.db.profiles.push(...f.profiles)
@@ -52,10 +52,13 @@ async function mount(name, f, path = routes[name], inject = '') {
     }
     window.game = f
     Object.assign(fx.db, f.db)
+    if (name === 'strategy' || name === 'cells') {
+      fx.db.event_roles = [{ member_id: fx.personas.student.id, event_id: f.db.events[0].id, role: name === 'strategy' ? 'drive_coach' : 'battery_captain' }]
+    }
     fx.setLatency(f.latency || 0)
     if (inject) fx.failNext(inject)
     window.go(path)
-  }, { f, path, inject })
+  }, { f, path, inject, name })
 }
 
 async function check(name, f, oracle, n) {
@@ -80,6 +83,18 @@ async function check(name, f, oracle, n) {
     await wait(p, '[data-battery-pick]')
     await wait(p, '[data-age=feed]', 'just now')
     await wait(p, '[data-age=scout]', 'just now')
+    await wait(p, '[data-age=feed]', 'Nexus')
+    compare('pace', await text('[data-pace]'), n >= 11 && n < 40 ? '18 min behind schedule' : 'On schedule')
+    compare('rank', (await text('[data-rank]')).split(' · last')[0], oracle.rankLine)
+    if (results.length) {
+      const last = Number(results.at(-1)[0].slice(2))
+      compare('last file', await text('[data-robot] .pd-label'), 'Q' + last)
+      compare('telemetry', (await text('[data-robot]')).includes((15 + last) + ' shots'), true)
+    }
+    if (next) {
+      compare('win probability', await p.locator('[data-win-chance]').getAttribute('data-win-chance'), oracle.pitOdds)
+      compare('prediction', await p.locator('.pd-pred').allTextContents(), oracle.pit.map(x => x === null ? '--' : x + ' pts'))
+    }
     compare('record', await text('[data-wlt]'), wlt)
     compare('next', await text('[data-next-match]'), next ? 'Q' + next : 'Done')
     compare('ready', await text('[data-battery-pick]'), pack)
@@ -94,6 +109,12 @@ async function check(name, f, oracle, n) {
       const [r, a, b] = [...e.querySelectorAll('.stg-score b')].map(x => x.textContent)
       return [e.dataset.match, r, Number(a), Number(b)]
     }))
+    if (next) {
+      await wait(p, 'time[data-read=Scouts]', 'just now')
+      await wait(p, 'time[data-read=Feed]', 'just now')
+      compare('prediction', await p.locator('[data-next-up] .stg-score b').allTextContents(), oracle.drive.map(x => x === null ? '--' : String(Math.round(x))))
+      compare('win probability', await text('[data-next-up] .stg-gauge b'), oracle.driveOdds)
+    }
     compare('scores', played, results)
     compare('next', await p.locator('.stg-is-next').evaluateAll(els => els.map(e => e.dataset.match)), next ? ['qm' + next] : [])
   } else if (name === 'board') {
@@ -121,6 +142,28 @@ async function check(name, f, oracle, n) {
     await wait(p, '[data-testid=trip-board]')
     compare('driver', (await text('[data-testid=trip-board]')).includes(driver), true)
   }
+}
+
+async function picks() {
+  const f = fixture(80)
+  const { rows } = expected(f, 80)
+  const p = pages.board
+  const seeds = [9001, 5669, ...rows.map(r => r.t).filter(t => t !== 5669 && t !== 9001)]
+  const selection = { seeds, alliances: 8, rounds: 3, log: [], version: 1 }
+  f.db.scouting_pick_board[0].state.selection = selection
+  await mount('board', f)
+  await wait(p, '[data-clock]', 'pick 1 of 24')
+  await wait(p, '.pk-title', 'Fixture Rally')
+  await wait(p, '[data-data-line]', '80 matches')
+  const odds = await p.locator('.pk-row').evaluateAll(els => els.map(e => [+e.dataset.team, e.querySelectorAll('.pk-num')[2].textContent]).sort((a, b) => a[0] - b[0]))
+  eq('availability', odds, availabilityAfterOne(rows, 9001))
+  selection.log = [{ type: 'decline', team: seeds[10] }, { type: 'pick', team: seeds[11] }]
+  selection.version++
+  await mount('board', f)
+  await wait(p, '[data-clock]', 'pick 2 of 24')
+  eq('our pick', await p.locator('.pk-us-now').count(), 1)
+  eq('removed declined and picked', await p.locator('[data-team="' + seeds[10] + '"],[data-team="' + seeds[11] + '"]').count(), 0)
+  console.log('38 availability percentages, decline and first pick checked')
 }
 
 async function signal() {
@@ -157,7 +200,7 @@ async function signal() {
       }
     })
     await mount(name, f)
-    await page.waitForFunction(() => /Fixture signal lost|No competition|Could not load/i.test(document.body.innerText))
+    await wait(page, name === 'calendar' ? '.sch-error' : '.ms-error', 'Fixture signal lost')
     eq(name + ' no false empty', /No competition|No upcoming events/.test(await page.locator('body').innerText()), false)
   }
   // A new request gets an older cached result. Then all external feeds stop.
@@ -168,6 +211,26 @@ async function signal() {
     eq('lagging feed record', await pit.locator('[data-wlt]').textContent(), q.wlt)
     if (copy.down) eq('feed age', (await pit.locator('[data-age=feed]').textContent()).includes('12 min'), true)
   }
+  // Even with an empty device cache, a manager's more complete pull
+  // must win over a feed serving only eight posted scores.
+  const lag = fixture(8)
+  lag.now = f.now
+  lag.feed.fetched_at = new Date(f.now).toISOString()
+  lag.db.scouting_pick_board[0].state.matches = {
+    event_key: key, fetched_at: new Date(f.now - 120000).toISOString(),
+    matches: f.feed.matches.map(m => ({ key: m.key, level: 'qm', ...Object.fromEntries(Object.entries(m.alliances)
+      .map(([k, side]) => [k, { teams: side.teams, score: side.score < 0 ? null : side.score }])) })),
+  }
+  for (const [name, selector, want] of [['pit', '[data-wlt]', q.wlt], ['scout', '[data-event-link]', '15 of 80 quals played']]) {
+    const p = pages[name]
+    await p.evaluate(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('techmen:tba-feed:')) localStorage.removeItem(k) })
+    await mount(name, lag)
+    await wait(p, selector)
+    await p.waitForTimeout(250)
+    eq(name + ' lag behind shared scores', (await p.locator(selector).textContent()).includes(want), true)
+  }
+  await mount('scout', f)
+  await wait(scout, '[data-event-link]', '15 of 80')
   const skew = fixture(16)
   skew.now -= 7200000
   await mount('board', skew)
@@ -231,6 +294,7 @@ try {
     })))
     if (n % 10 === 0) console.log('Through Q' + n, 'record', oracle.wlt, 'disagreements', issues.length)
   }
+  if (!process.env.TO || process.env.PICKS) await picks()
   if (!process.env.TO || process.env.SIGNAL) await signal()
   assert.deepEqual(issues.slice(0, 20), [])
   console.log('Competition checks passed')

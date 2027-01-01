@@ -21,8 +21,8 @@ import { createScoutingStore } from './scouting/storage'
 import { loadScoutingEvent } from './scouting/client'
 import { projectRecords } from './scouting/projection'
 import { importedMapKey } from './scouting/pit-map-model'
-import { compactMatches } from './scouting/pickRank'
-import { boardInputs, rankRows } from './scouting/board'
+import { useBoardSource } from './scouting/useBoardSource'
+import { boardInputs, rankRows, feedResults, latestResults } from './scouting/board'
 import { scheduleFrom, useEventFeed, useFieldQueue } from './scouting/eventLink'
 import { liveField } from './scouting/shifts'
 import { batteryBoard, chargeLabel } from './batteries'
@@ -87,7 +87,7 @@ function Pit({ uid, eventId }) {
   const [online, setOnline] = useState(() => navigator.onLine)
   const [event, setEvent] = useState(() => readLocal(`techmen:pit:event:${eventId}`))
   const [scout, setScout] = useState(null)
-  const [savedKey, setSavedKey] = useState('')
+  const saved = useBoardSource(eventId)
   const [prior, setPrior] = useState(null)
   const [fleet, setFleet] = useState(null)
   const [robot, setRobot] = useState(null)
@@ -118,11 +118,6 @@ function Pit({ uid, eventId }) {
     } catch (e) { if (alive.current) setScout(s => s ?? { records: [], error: e }) }
     finally { store?.close?.() }
   }, [uid, eventId])
-  const loadBoardKey = useCallback(async () => {
-    if (!navigator.onLine) return
-    const r = await supabase.rpc('scouting_pick_board_get', { p_event: eventId })
-    if (alive.current && !r.error) setSavedKey(r.data?.state?.settings?.event_key || '')
-  }, [eventId])
   const loadFleet = useCallback(async () => {
     if (!navigator.onLine) return
     const [b, runs, m] = await Promise.all([
@@ -137,15 +132,15 @@ function Pit({ uid, eventId }) {
     else setRobot({ value: m.data?.[0] ?? null, at: new Date().toISOString() })
   }, [])
   useEffect(() => {
-    const all = () => { loadEvent(); loadScouting(); loadBoardKey(); loadFleet().catch(() => {}) }
+    const all = () => { loadEvent(); loadScouting(); loadFleet().catch(() => {}) }
     all()
     return visiblePoll(() => { if (navigator.onLine) all() }, DATA_MS)
-  }, [loadEvent, loadScouting, loadBoardKey, loadFleet])
+  }, [loadEvent, loadScouting, loadFleet])
 
   const records = scout?.records ?? []
   const confirmed = useMemo(() => projectRecords(records, [], uid, eventId).confirmed, [records, uid, eventId])
   const comp = event ?? scout?.event ?? null
-  const linked = useEventFeed(comp, savedKey || importedMapKey(confirmed) || '', { detail: true })
+  const linked = useEventFeed(comp, saved?.settings?.event_key || importedMapKey(confirmed) || '', { detail: true })
   const liveQueue = useFieldQueue(linked.key, comp)
   const keptQueue = useKept(`techmen:pit:queue:${eventId}`, liveQueue, liveQueue?.asOf ?? null)
   // The saved queue stands in only while offline: online, a Nexus that stops
@@ -206,15 +201,14 @@ function Pit({ uid, eventId }) {
   }, [tv])
 
   // ---- the numbers (src/pit/model.js) ----
-  const matches = useMemo(() => compactMatches(linked.feed?.matches ?? []), [linked.feed])
-  const liveFeed = useMemo(() => (linked.feed ? { teams: (linked.feed.teams ?? []).map(t => ({ n: t.team_number, name: t.payload?.name ?? '' })), matches } : null), [linked.feed, matches])
-  const { teams, names, priorMap } = useMemo(() => boardInputs({ state: { matches: liveFeed }, records: confirmed, prior }), [liveFeed, confirmed, prior])
+  const results = useMemo(() => latestResults(feedResults(linked.feed, linked.key), saved?.matches), [linked.feed, linked.key, saved])
+  const { teams, names, priorMap, matches } = useMemo(() => boardInputs({ state: { matches: results }, records: confirmed, prior }), [results, confirmed, prior])
   const rows = useMemo(() => rankRows({ teams, matches, priorMap, records: confirmed, names }), [teams, matches, priorMap, confirmed, names])
   const rowOf = useMemo(() => new Map(rows.map(r => [r.id, r])), [rows])
   const valueOf = useCallback(t => rowOf.get(t)?.value ?? null, [rowOf])
   const ours = useMemo(() => ourSchedule(matches, OUR_TEAM), [matches])
   const next = nextMatch(ours)
-  const field = liveField(scheduleFrom(linked.feed), queue).match
+  const field = liveField(scheduleFrom(results), queue).match
   const cd = countdown(next, { nexusMatches: queue?.matches ?? [], fieldMatch: field, nowQueuing: queue?.nowQueuing ?? null, now })
   const pace = schedulePace(queue?.matches ?? [])
   const spread = useMemo(() => marginSpread(matches, valueOf), [matches, valueOf])
@@ -235,7 +229,7 @@ function Pit({ uid, eventId }) {
   const maxPts = Math.max(1, ...[...ourCards, ...theirCards].map(c => c.points ?? 0))
 
   const fresh = {
-    feed: freshness(linked.feed?.fetched_at, now, { liveMs: 3 * 60e3, staleMs: 20 * 60e3 }),
+    feed: freshness(results?.fetched_at, now, { liveMs: 3 * 60e3, staleMs: 20 * 60e3 }),
     queue: freshness(queue?.asOf, now, { liveMs: 90e3, staleMs: 10 * 60e3 }),
     scout: freshness(scout?.cachedAt, now, { liveMs: 3 * 60e3, staleMs: 30 * 60e3 }),
     fleet: freshness(keptFleet?.at, now, { liveMs: 3 * 60e3, staleMs: 30 * 60e3 }),

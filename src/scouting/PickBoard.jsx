@@ -157,7 +157,7 @@ function Board({ uid, eventId }) {
 
   // ---- writes ----
   async function saveSection(section, value, extra = {}) {
-    const out = await boardCall({ p_event: eventId, p_section: section, p_value: value, ...extra })
+    const out = { ...await boardCall({ p_event: eventId, p_section: section, p_value: value, ...extra }), readAt: Date.now() }
     setBoard(out); writeLocal(localKey, out)
     return out
   }

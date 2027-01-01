@@ -1,6 +1,7 @@
 import { test, expect } from 'vitest'
 import { compactMatches, dataRatings, teamValue, rankingFromMatches } from '../src/scouting/pickRank'
-import { boardView, feedResults, latestResults } from '../src/scouting/board'
+import { parseEvent, parseMatchBreakdown } from '../src/scouting/tbaPages'
+import { boardView, draftFrom, feedResults, latestResults } from '../src/scouting/board'
 import { scheduleFrom, covered } from '../src/scouting/eventLink'
 import { strategyOutlook } from '../src/strategy/predict'
 import { freshness, ourSchedule } from '../src/pit/model'
@@ -50,4 +51,30 @@ test('no ratings yet means unknown scores, odds and flag on the drive screen', (
 })
 test('a phone behind the source clock cannot label it just now', () => {
   expect(freshness(7200000, 600000).text).toMatch(/clock|unknown/i)
+})
+
+test('a blank endgame cell is unknown, an explicit None is zero', () => {
+  const row = (k, a, b) => '<tr><td class="red">' + a + '</td><td>' + k + '</td><td class="blue">' + b + '</td></tr>'
+  const result = parseMatchBreakdown(row('Total Score', 50, 50) + row('Robot 1 Endgame', '', 'None'))
+  expect(result.red.endGameTowerRobot1).toBeNull()
+  expect(result.blue.endGameTowerRobot1).toBe('None')
+})
+test('an unmeasured team has no modeled odds of being available', () => {
+  const view = boardView({ state: {
+    selection: { alliances: 2, seeds: [2, 5669, 3, 4], rounds: 2 },
+    matches: { teams: [2, 5669, 3, 4].map(n => ({ n })), matches: [] },
+  } })
+  expect(view.odds?.get(3) ?? null).toBeNull()
+})
+test('a declined team can still move up to captain under the event rule', () => {
+  const { draft } = draftFrom({ seeds: [1, 2, 3, 4, 5], rounds: 2, alliances: 3, log: [
+    { type: 'decline', team: 4 }, { type: 'pick', team: 3 },
+  ] })
+  expect(draft.alliances).toEqual([[1, 3], [2], [4]])
+})
+test('a replay listed twice on the source page uses the last score', () => {
+  const row = score => `<tr class="visible-lg"><td><a href="/match/2027fixture_qm1">Q1</a></td>
+    <td class="red"><a href="/team/5669/2027">5669</a></td><td class="blue"><a href="/team/1/2027">1</a></td>
+    <td class="redScore"><span>${score}</span></td><td class="blueScore"><span>60</span></td></tr>`
+  expect(parseEvent(row(55) + row(65), key).matches.map(m => m.red.score)).toEqual([65])
 })

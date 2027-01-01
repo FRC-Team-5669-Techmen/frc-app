@@ -72,7 +72,7 @@ export function rankRows({ teams, matches, priorMap, records, names, draft = nul
 /** Chance each team is still there at our next pick (null when we do not pick again). */
 export function boardOdds(draft, rows, ourTeam = OUR_TEAM, runs = 300) {
   if (!draft) return null
-  return availability(draft, new Map(rows.filter(r => r.id !== ourTeam).map(r => [r.id, r.value])), ourTeam, { runs })
+  return availability(draft, new Map(rows.filter(r => r.id !== ourTeam && Number.isFinite(r.value)).map(r => [r.id, r.value])), ourTeam, { runs })
 }
 
 /** Everything a reader needs: the order, the clock, our next pick. */
