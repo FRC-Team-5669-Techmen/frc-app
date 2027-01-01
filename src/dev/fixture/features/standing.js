@@ -12,7 +12,7 @@
 // pending absence request for the meeting tomorrow, one safety violation and
 // one notice; one FLL team with no mentors; the settings row.
 
-import { pauseDuration } from '../../../hoursUtils.js'
+import { laMidnightMs, pauseDuration } from '../../../hoursUtils.js'
 
 const H = 3_600_000
 const D = 24 * H
@@ -55,16 +55,50 @@ function hoursBetween(db, member, from, to) {
   return Math.round((total / H) * 100) / 100 + verified
 }
 
+const nextMonday = mon => iso(Date.parse(mon) + 7 * D).slice(0, 10)
+function since(db, member) {
+  const start = rows(db, 'standing_settings')[0]?.starts_on ?? '2026-01-01'
+  const joined = rows(db, 'member_applications').filter(a => a.member_id === member).map(a => a.submitted_at).sort()[0]
+    ?? rows(db, 'profiles').find(p => p.id === member)?.created_at
+  const first = joined ? nextMonday(mondayOf(Date.parse(joined))) : start
+  return first > start ? first : start
+}
+function weekTarget(db, mon) {
+  const s = rows(db, 'standing_settings')[0]
+  return mon >= s?.build_season_start && mon <= s?.build_season_end ? s.build_weekly_hours : s?.weekly_hours ?? 2
+}
+
 function monthMeetings(db, member, now) {
   const t = ms(now)
   const monthStart = `${laDate(t).slice(0, 7)}-01`
-  const list = rows(db, 'events').filter((e) => e.kind === 'meeting' && Date.parse(e.ends_at) < t && laDate(e.starts_at) >= monthStart)
+  const start = since(db, member)
+  const list = rows(db, 'events').filter(e => e.kind === 'meeting' && e.official !== false && Date.parse(e.ends_at) < t
+    && laDate(e.starts_at) >= monthStart && laDate(e.starts_at) >= start)
   let counted = 0, attended = 0, lates = 0, misses = 0
   for (const e of list) {
-    const scan = rows(db, 'meeting_checkins').find((m) => m.event_id === e.id && m.member_id === member)
-    const excused = rows(db, 'absence_requests').some((a) => a.member_id === member && a.event_id === e.id
+    const scans = rows(db, 'meeting_checkins').filter(m => m.event_id === e.id)
+    const startMs = Date.parse(e.starts_at)
+    const active = new Map(), arrivals = []
+    for (const a of rows(db, 'attendance_events')) {
+      const at = Date.parse(a.event_time)
+      if (at > startMs && at <= Date.parse(e.ends_at) && a.type === 'in') arrivals.push(a)
+      if (at <= startMs && at > startMs - 12 * H) {
+        const prev = active.get(a.user_id)
+        if (!prev || at > Date.parse(prev.event_time) || (at === Date.parse(prev.event_time) && a.id > prev.id)) active.set(a.user_id, a)
+      }
+    }
+    for (const a of active.values()) if (a.type === 'in') arrivals.push(a)
+    if (!scans.length && !arrivals.length) continue
+    const scan = scans.find(m => m.member_id === member)
+    const times = arrivals.filter(a => a.user_id === member).map(a => Date.parse(a.event_time))
+    const onBreak = rows(db, 'team_weeks').some(w => w.kind === 'break' && w.week_start === mondayOf(e.starts_at))
+    const excused = onBreak || rows(db, 'absence_requests').some((a) => a.member_id === member && a.event_id === e.id
       && (a.status === 'approved' || (a.status === 'pending' && Date.parse(a.requested_at) <= Date.parse(e.starts_at))))
-    if (scan) { counted++; attended++; if (scan.status === 'late') lates++ } else if (!excused) { counted++; misses++ }
+    if (scan || times.length) {
+      counted++
+      attended++
+      if (scan?.status !== 'present' && Math.min(...times) > Date.parse(e.starts_at) + 15 * 60000) lates++
+    } else if (!excused) { counted++; misses++ }
   }
   return { counted, attended, lates, misses }
 }
@@ -132,15 +166,16 @@ export default {
       const t = ms(now)
       const s = rows(db, 'standing_settings')[0] ?? { weekly_hours: 2, build_weekly_hours: 10, meeting_pct: 80, starts_on: '2026-01-01' }
       const mon = mondayOf(t)
-      const from = Date.parse(new Date(`${mon}T00:00:00-07:00`).toISOString())
+      const from = laMidnightMs(mon)
+      const to = laMidnightMs(nextMonday(mon))
       const recs = rows(db, 'standing_records').filter((r) => r.member_id === m)
       const mm = monthMeetings(db, m, now)
       const sy = `${new Date(t).getMonth() >= 7 ? new Date(t).getFullYear() : new Date(t).getFullYear() - 1}-08-01`
       return ok({
-        member: m, name: nameOf(db, m), applies: isStudent(db, m), since: s.starts_on,
+        member: m, name: nameOf(db, m), applies: isStudent(db, m), since: since(db, m),
         standing: recs.some((r) => r.status === 'removed') ? 'removed' : recs.some((r) => ['open', 'proposed'].includes(r.status)) ? 'probation' : 'good',
         records: recs,
-        week: { start: mon, hours: hoursBetween(db, m, from, from + 7 * D), required: s.weekly_hours },
+        week: { start: mon, hours: hoursBetween(db, m, from, to), required: weekTarget(db, mon) },
         month: { ...mm, late_absences: Math.floor(mm.lates / 3), pct: s.meeting_pct },
         weeks: rows(db, 'standing_weeks').filter((w) => w.member_id === m).sort((a, b) => b.week_start.localeCompare(a.week_start)),
         months: rows(db, 'standing_months').filter((w) => w.member_id === m),
@@ -160,13 +195,14 @@ export default {
       if (!isStaff(persona)) return refuse('Staff only', '42501')
       const t = ms(now)
       const mon = mondayOf(t)
-      const from = Date.parse(new Date(`${mon}T00:00:00-07:00`).toISOString())
+      const from = laMidnightMs(mon)
+      const to = laMidnightMs(nextMonday(mon))
       return ok(rows(db, 'profiles').filter((p) => isStudent(db, p.id)).map((p) => {
         const open = rows(db, 'standing_records').filter((r) => r.member_id === p.id && ['open', 'proposed'].includes(r.status))
         const mm = monthMeetings(db, p.id, now)
         return {
           member_id: p.id, name: nameOf(db, p.id), standing: open.length ? 'probation' : 'good',
-          open_kinds: open.map((r) => `${r.kind}:${r.status}`), week_hours: hoursBetween(db, p.id, from, from + 7 * D), week_required: 2,
+          open_kinds: open.map((r) => `${r.kind}:${r.status}`), week_hours: hoursBetween(db, p.id, from, to), week_required: weekTarget(db, mon),
           month_counted: mm.counted, month_attended: mm.attended, month_lates: mm.lates,
           safety_count: rows(db, 'safety_violations').filter((v) => v.member_id === p.id).length,
         }

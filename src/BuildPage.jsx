@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { isSchemaMissing } from './schemaMissing'
-import { laToday, seasonClock, robotTally, pct, upcoming, shortDate, roleWeeks, roleProgress, weekName, STATE_LABEL } from './build/season'
+import { visiblePoll } from './visiblePoll'
+import { buildRead, sourceAge, laToday, seasonClock, robotTally, pct, upcoming, shortDate, roleWeeks, roleProgress, weekName, STATE_LABEL } from './build/season'
 import { PHASES, ROLES, BUILD_SITE, rolesFor, stepsPhase } from './build/roles'
 import './Hub.css'
 import './BuildPage.css'
@@ -40,13 +41,20 @@ export default function BuildPage({ today: todayIn = null }) {
   const today = todayIn ?? laToday()
 
   useEffect(() => {
-    let live = true
-    supabase.rpc('build_season_read').then(({ data, error }) => {
-      if (!live) return
-      if (error) setSt({ missing: isSchemaMissing(error), failed: !isSchemaMissing(error) })
-      else setSt({ data })
-    })
-    return () => { live = false }
+    let request = 0
+    const load = async () => {
+      const id = ++request
+      try {
+        const { data, error } = await supabase.rpc('build_season_read')
+        if (error) throw error
+        if (request === id) setSt(prev => buildRead(prev.data, data))
+      } catch (error) {
+        if (request === id) setSt(prev => isSchemaMissing(error) ? { missing: true } : buildRead(prev.data, null))
+      }
+    }
+    load()
+    const stop = visiblePoll(load, 60000)
+    return () => { request++; stop() }
   }, [])
 
   const d = st.data
@@ -73,6 +81,7 @@ export default function BuildPage({ today: todayIn = null }) {
 
       {st.loading && <p className="hub-empty" aria-live="polite">Loading the season…</p>}
       {st.missing && <p className="hub-empty" data-testid="build-not-set-up">The build season link is not set up yet. The role guide below works now.</p>}
+      {st.stale && <p className="hub-empty" data-testid="build-stale">Update unavailable or older. Showing the previous snapshot.</p>}
       {st.failed && <p className="hub-empty">The season could not be loaded. Refresh to try again.</p>}
       {d && !season && <p className="hub-empty" data-testid="build-no-season">No season has been sent from ideabosco.com yet. Open Robot build there once and it appears here.</p>}
 
@@ -87,6 +96,9 @@ export default function BuildPage({ today: todayIn = null }) {
                 {clock.phase === 'build' && `${clock.toGate} day${clock.toGate === 1 ? '' : 's'} to both robots functional`}
                 {clock.phase === 'integrate' && `${clock.toGate} day${clock.toGate === 1 ? '' : 's'} to integration complete`}
                 {(clock.phase === 'compete' || clock.phase === 'after') && `Synced ${synced(d.received_at)}`}
+              </span>
+              <span className="bs-sub" data-testid="build-age">
+                {season.year < Number(today.slice(0, 4)) && 'Prior season · '}Source snapshot {sourceAge(d.source_revision)}
               </span>
             </div>
             <div className="bs-robots">
