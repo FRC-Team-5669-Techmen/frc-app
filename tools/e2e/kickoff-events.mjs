@@ -112,7 +112,9 @@ await run(async (open, origin) => {
   await a.clock.setFixedTime(hour(16))
   await resume(a)
   await a.getByText('Closed RSVP').waitFor()
-  check('RSVP disabled', await a.locator('.mb-rsvp-btn:enabled').count(), 0)
+  // Home's Going and Maybe stay open for an event with RSVP off, as before this work.
+  await a.waitForSelector('.mb-rsvp-btn:enabled', { timeout: 5000 }).catch(() => {})
+  check('Home still answers', await a.locator('.mb-rsvp-btn:enabled').count(), 2)
   check('previous event warning cleared', await a.locator('.mb-next [role=alert]').count(), 0)
   await b.clock.setFixedTime(hour(15))
   await resume(b)

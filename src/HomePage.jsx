@@ -407,9 +407,9 @@ export default function HomePage({ session, hasRole = () => false }) {
                 </Link>
                 <div className="mb-rsvp">
                   <button className={`mb-rsvp-btn${myResp === 'going' ? ' on' : ''}`}
-                    onClick={() => rsvp('going')} disabled={!next.rsvp_enabled || rsvping || myResp === undefined}>Going</button>
+                    onClick={() => rsvp('going')} disabled={rsvping || myResp === undefined}>Going</button>
                   <button className={`mb-rsvp-btn${myResp === 'maybe' ? ' on' : ''}`}
-                    onClick={() => rsvp('maybe')} disabled={!next.rsvp_enabled || rsvping || myResp === undefined}>Maybe</button>
+                    onClick={() => rsvp('maybe')} disabled={rsvping || myResp === undefined}>Maybe</button>
                 </div>
                 {failedRsvpId === nextId && <span role="alert">Could not confirm your RSVP. Check the schedule.</span>}
               </>

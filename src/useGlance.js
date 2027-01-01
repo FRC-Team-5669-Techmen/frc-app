@@ -30,7 +30,9 @@ export function useGlance() {
       withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
     ])
 
-    if (error) { setG({ error: 'Schedule unavailable. Trying again soon.' }); return }
+    // One dropped poll on shop Wi-Fi keeps what was read last; only a load that
+    // has never answered says so. The next poll (15 s) corrects either.
+    if (error) { setG(prev => (prev && !prev.error ? prev : { error: 'Schedule unavailable. Trying again soon.' })); return }
     const now = new Date()
     const today = laDayKey(now)
     const upcoming = events.filter(e => new Date(e.ends_at) > now)

@@ -9,6 +9,12 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2027-01-01', title: 'Schedule and joining', items: [
+    'If the schedule cannot load, Home and Schedule say so. They no longer show "no events" or a closed shop.',
+    'New here? Once a mentor approves your request, the app lets you in by itself. No reload.',
+    'Going and Maybe update when you change your answer on another phone.',
+    'Event times are always shop time (Los Angeles), wherever your phone thinks it is.',
+  ] },
   { date: '2026-12-31', title: 'Hours that add up', items: [
     'My Hours, Team Hours and the family page now count the same sessions. A session a mentor has not reviewed yet is left out everywhere until it is reviewed.',
     'If your hours cannot load, the page says so. It no longer shows a smaller total.',
