@@ -21,3 +21,7 @@ Ledger 0041, 2026-12-07. `/robot/calc`, a tile on the Robot hub, in Search (feat
 ## Tests
 
 `tests/calc-physics.test.js` (motor data against the pages, WCP's published X60 peak power, 4.39 m/s top speed, the robot repo's slip current, closed-form spin-up, the corrected shot model, WCP's equal-pulley belt formula) and `tests/calc-state.test.js` (URL round trip, clamping, defaults, units, tables). `tools/e2e/features/robot-calc.mjs` drives the page at 375, 1152 and 1440.
+
+### Build season checks
+
+Run `node tools/e2e/build-inputs.mjs` for the phone controls and `npx vitest run tests/build-weeks-calc.test.js` for the independent calculations. Drive links use `distance` for meters and still accept numeric `d` from old links. The motor table selector keeps `d=dyno`. Static lifts use the torque available at the selected voltage and current. Fast mechanical responses stop at torque balance within a simulation step. A long elevator run can exceed the six second chart without stalling. The flywheel flags a modeled target capped below free speed.
