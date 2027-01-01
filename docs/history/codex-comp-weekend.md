@@ -2,7 +2,7 @@
 title: "Competition weekend rehearsal"
 date: 2027-01-01
 branches: [codex/comp-weekend]
-commits: [12ed054, 2afdd75, a6ab0e3]
+commits: [12ed054, 2afdd75, a6ab0e3, fd6ac69]
 migrations: []
 subsystems: ["Event scouting", "Pit display", "Match strategy", "Event rosters", "Scheduling", "Battery log", "Event family hub"]
 ---
@@ -17,6 +17,8 @@ subsystems: ["Event scouting", "Pit display", "Match strategy", "Event rosters",
 | One absent tower result halved a measured ten-point average. A team with only total scores lost its entire sample when another alliance had breakdowns. An unrated team appeared 100% likely to remain available. | 12ed054 separates missing climbs, counts measured attempts and uses a score fit where needed. a6ab0e3 keeps blank source cells and unmodeled odds unknown. |
 | Without any evidence, the drive screen predicted 0-0 with a win chance and flag. A slow phone clock called future data fresh. | 12ed054 withholds unsupported predictions and reports clock discrepancies. |
 | A cached board could say Live through a failed read. Feed, plan, battery, ride and schedule ages were absent or ambiguous. | 2afdd75 dates each source separately, including Drive team view. a6ab0e3 also dates a board save. |
+
+The scouting approval test could read the old count immediately after the row changed. fd6ac69 reproduces a 40 ms delay and waits for both the stored approval and its visible count. The product behavior passed.
 
 ## Two minutes between matches
 
