@@ -59,3 +59,5 @@ Mr. Pina's ask: a match strategy board that lets us plan like the best Californi
 - Real-device validation on iPhone and Android, and in a real queue.
 
 Before the first team rating, predicted scores, win odds, projection and flags are unavailable. A team with no rating still uses the event average once there is a sample.
+
+Strategy and Drive team view show the ages of the feed, scouting snapshot and plans separately. Saving a single local edit does not advance the shared snapshot's age.

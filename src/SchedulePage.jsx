@@ -1,3 +1,4 @@
+import ReadAge from './ReadAge'
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -81,6 +82,8 @@ export default function SchedulePage({ session, hasRole }) {
   // applied (before it the column is absent and the switch is not shown).
   const canSetOfficial = (ev) => canMandatory && ev != null && 'official' in ev
   const canEdit      = ev => canEditEvent(ev, session.user, roles, caps)
+  const [readAt, setReadAt] = useState(null)
+  const [readError, setReadError] = useState('')
   const [events, setEvents]   = useState(null)
   const [signups, setSignups] = useState([])
   const [jobDues, setJobDues] = useState([]) // jobs with a due_date, surfaced read-only on the calendar
@@ -107,7 +110,9 @@ export default function SchedulePage({ session, hasRole }) {
       // Job due dates — read-only surfacing on the calendar (this page never edits jobs).
       supabase.from('tasks').select('id, title, due_date, status').not('due_date', 'is', null),
     ])
-    if (e1 || e2) { setError((e1 || e2).message); setEvents([]); return }
+    if (e1 || e2) { setReadError((e1 || e2).message || 'Could not load schedule.'); return }
+    setReadError('')
+    setReadAt(Date.now())
     setError('')
     setEvents(evData ?? [])
     setSignups(suData ?? [])
@@ -309,6 +314,7 @@ export default function SchedulePage({ session, hasRole }) {
   }
 
   if (events === null) {
+    if (readError) return <div className="sch-wrap"><h1 className="sch-title">Schedule</h1><p role="alert" className="sch-error">{readError}</p><button onClick={load}>Try again</button></div>
     return <div className="sch-wrap sch-loading"><div className="sch-spinner" /></div>
   }
 
@@ -505,6 +511,8 @@ export default function SchedulePage({ session, hasRole }) {
           </nav>
         )}
 
+        <small><ReadAge at={readAt} label="Updated" /></small>
+        {readError && <p role="alert" className="sch-error">{readError} Showing the previous schedule. <button onClick={load}>Try again</button></p>}
         {error && <p className="sch-error" onClick={() => setError('')}>{error}</p>}
 
         {confirmDel && (

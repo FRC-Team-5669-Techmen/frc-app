@@ -1,3 +1,4 @@
+import ReadAge from './ReadAge'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -553,6 +554,9 @@ function EventLinkStrip({ linked, schedule, records, eventId, queue }) {
   const played = schedule.filter(m => m.played).length
   return <p className="sc-help sc-link-strip" data-event-link={linked.key}>
     <span>The Blue Alliance: <strong>{linked.feed?.title?.replace(/\s*\(\d{4}\)$/, '') || linked.key}</strong>{linked.auto ? ' (found by date)' : ''}</span>
+    {linked.feed && <ReadAge label="Schedule" at={linked.feed.fetched_at} />}
+    {queue && <ReadAge label="Queue" at={queue.asOf} />}
+    {linked.error && <span>Schedule refresh failed.</span>}
     {schedule.length ? <span>{played} of {schedule.length} quals played</span> : <span>{linked.feed ? 'Schedule not posted yet' : 'Loading schedule…'}</span>}
     {next && (!next.played || live.via === 'nexus') && <span data-next-coverage>{live.via === 'nexus' ? 'On the field' : 'Next'}: {matchLabel(next.key)}, {open} of 6 robots need a scout</span>}
     <Link className="sc-linkbtn" to={`/scouting/${eventId}/board`}>Pick board →</Link>

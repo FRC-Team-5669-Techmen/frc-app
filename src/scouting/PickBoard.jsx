@@ -1,3 +1,4 @@
+import ReadAge from '../ReadAge'
 // The pick board (ledger 0032): /scouting/:eventId/board.
 //
 // One screen for choosing alliance partners. The order is automatic
@@ -30,11 +31,6 @@ const AUTO_PULL_MS = 3 * 60 * 1000
 const errorText = e => e?.message || String(e || 'Something went wrong.')
 const fmt = v => (typeof v === 'number' && Number.isFinite(v) ? (Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10) : '--')
 const pct = v => (typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v * 100)}%` : '--')
-const ago = iso => {
-  const t = Date.parse(iso); if (!Number.isFinite(t)) return 'never'
-  const m = Math.round((Date.now() - t) / 60000)
-  return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`
-}
 const readLocal = key => { try { return JSON.parse(localStorage.getItem(key) || 'null') } catch { return null } }
 const writeLocal = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* private window */ } }
 
@@ -102,7 +98,7 @@ function Board({ uid, eventId }) {
     if (!alive.current) return
     if (r.error) { if (isSchemaMissing(r.error)) setMissing(true); return }
     setMissing(false)
-    const next = r.data ?? { state: {}, version: 0 }
+    const next = { ...(r.data ?? { state: {}, version: 0 }), readAt: Date.now() }
     setBoard(next); writeLocal(localKey, next)
   }, [eventId, localKey])
   useEffect(() => {
@@ -251,16 +247,16 @@ function Board({ uid, eventId }) {
   if (!data && !board) return <main className="pk-wrap"><p role="status">Opening the pick board…</p></main>
   const played = matches.filter(playedQual).length
   const title = data?.event?.title || 'Event'
-  const dataLine = played ? `TBA results: ${played} matches · ${ago(results?.fetched_at)}` : prior ? `2026 season numbers · no matches yet` : linked.error ? `No results: ${linked.error}` : 'No results yet'
+  const dataLine = played ? `TBA results: ${played} matches` : prior ? `2026 season numbers · no matches yet` : linked.error ? `No results: ${linked.error}` : 'No results yet'
 
   return <main className="pk-wrap" data-pick-board data-live={live ? 'yes' : 'no'}>
     <header className="pk-top">
       <Link className="pk-back" to={`/scouting/${eventId}`}>← Scouting</Link>
       <div className="pk-title"><span className="pk-eyebrow">Pick board</span><h1>{title}</h1></div>
       <div className="pk-chips">
-        <span className="pk-chip" data-data-line data-found={linked.auto ? 'date' : linked.key ? 'saved' : 'none'} title={linked.key ? `The Blue Alliance event ${linked.key}${linked.auto ? ', found by its dates' : ''}` : undefined}>{dataLine}</span>
+        <span className="pk-chip" data-data-line data-found={linked.auto ? 'date' : linked.key ? 'saved' : 'none'} title={linked.key ? `The Blue Alliance event ${linked.key}${linked.auto ? ', found by its dates' : ''}` : undefined}>{dataLine}{results && <> · <ReadAge at={results.fetched_at} label="Feed" /></>}</span>
         <Link className="pk-btn pk-strategy-link" to={`/strategy/${eventId}`} data-strategy-link>Match strategy</Link>
-        <span className="pk-chip">{online ? 'Live' : 'Offline copy'}{pending ? ' · 1 change not sent' : ''}</span>
+        <span className="pk-chip">{!online && 'Offline copy · '}<ReadAge at={board?.readAt} label="Board" /> · <ReadAge at={data?.cachedAt} label="Scouts" />{pending ? ' · 1 change not sent' : ''}</span>
         {manager && <button className="pk-btn" disabled={!eventKey || busy === 'pull' || !online} onClick={() => pullResults(false)}>{busy === 'pull' ? 'Pulling…' : 'Pull results'}</button>}
         {manager && <button className="pk-btn" aria-expanded={setupOpen} onClick={() => setSetupOpen(v => !v)}>{live ? 'Selection setup' : 'Start alliance selection'}</button>}
       </div>

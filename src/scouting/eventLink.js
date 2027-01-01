@@ -114,14 +114,22 @@ export function useEventFeed(comp, savedKey = '', { detail = false } = {}) {
     if (!key) return
     let live = true
     const cacheKey = `techmen:tba-feed:${key}:${detail ? 1 : 0}`
-    const cached = readLocal(cacheKey)
+    let cached = readLocal(cacheKey)
     // A different event's feed never stays on screen while this one loads.
     setFeed(cached ?? null)
     const pull = () => {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) return
       setLoading(true)
       getJson(`/api/tba?event=${encodeURIComponent(key)}${detail ? '&detail=1' : ''}`)
-        .then(f => { if (!live) return; setFeed(f); setError(''); writeLocal(cacheKey, f) })
+        .then(f => {
+          if (!live) return
+          if (!Array.isArray(f?.matches) || Date.parse(f.fetched_at) < Date.parse(cached?.fetched_at)) {
+            setError('Older or incomplete schedule. Keeping the last copy.')
+            return
+          }
+          cached = f
+          setFeed(f); setError(''); writeLocal(cacheKey, f)
+        })
         .catch(e => { if (live) setError(e.message) })
         .finally(() => { if (live) setLoading(false) })
     }

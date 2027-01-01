@@ -62,7 +62,8 @@ export function useStrategyData(uid, eventId) {
       return
     }
     setMissing(false); setDenied(false)
-    setShared(r.data); cacheStrategy(eventId, r.data)
+    const next = { ...r.data, readAt: Date.now() }
+    setShared(next); cacheStrategy(eventId, next)
   }, [eventId])
   useEffect(() => {
     loadShared()

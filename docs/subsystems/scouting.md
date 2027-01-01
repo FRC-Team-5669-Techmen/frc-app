@@ -189,3 +189,5 @@ Manage event includes Matches per scout for existing scouting managers, includin
 ## Weekend result checks
 
 The feed and board count one result per key with two posted scores. When a schedule repeats a key, the last copy wins. A newer pull with the same number of complete scores can correct an old result. A missing per-robot tower field stays unknown. Climb fractions use only measured climbs. Teams with only total scores still use score OPR when other alliances have breakdowns. See `tests/comp-weekend.test.js`.
+
+Run `node tools/e2e/comp-weekend.mjs` for a generated weekend on fixture mode. The event strip dates TBA and Nexus separately. The board dates the shared state, results and confirmed scouting independently. Older feed responses leave the last copy and its timestamp intact.
