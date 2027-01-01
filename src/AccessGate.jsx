@@ -21,7 +21,7 @@ export default function AccessGate({ session }) {
   const email = (session?.user?.email || '').toLowerCase()
   const metaName = session?.user?.user_metadata?.full_name || ''
 
-  const [mode, setMode]       = useState('checking') // checking | form | pending | submitted | approved
+  const [mode, setMode]       = useState('checking') // checking | retry | form | pending | submitted | approved
   const [fullName, setFullName] = useState(metaName)
   const [role, setRole]       = useState('parent')
   const [classification, setClassification] = useState(null)
@@ -38,8 +38,9 @@ export default function AccessGate({ session }) {
       setClassification(data)
       if (data?.classification) setRole(data.classification)
     })
-    supabase.rpc('my_access_request_status').then(({ data }) => {
+    supabase.rpc('my_access_request_status').then(({ data, error }) => {
       if (!active) return
+      if (error && !isSchemaMissing(error)) { setMode('retry'); return }
       if (data === 'pending')       setMode('pending')
       else if (data === 'approved') setMode('approved')
       else                          setMode('form')
@@ -50,11 +51,13 @@ export default function AccessGate({ session }) {
   // Approval can land while the requester stays here, with no new auth
   // event. Go back through claim_profile and the normal application gate.
   useEffect(() => {
-    if (mode !== 'submitted' && mode !== 'pending') return
+    if (!['submitted', 'pending', 'retry'].includes(mode)) return
     let active = true
     const stop = visiblePoll(async () => {
-      const { data } = await supabase.rpc('my_access_request_status')
-      if (active && data === 'approved') window.location.reload()
+      const { data, error } = await supabase.rpc('my_access_request_status')
+      if (!active || error) return
+      if (data === 'approved') window.location.reload()
+      else if (mode === 'retry') setMode(data === 'pending' ? 'pending' : 'form')
     }, 15000)
     return () => { active = false; stop() }
   }, [mode])
@@ -89,6 +92,15 @@ export default function AccessGate({ session }) {
       Sign out
     </button>
   )
+
+  if (mode === 'retry') {
+    return (
+      <div className="gate-wrap"><div className="gate-card">
+        <p className="gate-msg" role="alert">Could not check your request. Trying again soon.</p>
+        <SignOut />
+      </div></div>
+    )
+  }
 
   if (mode === 'checking') {
     return (

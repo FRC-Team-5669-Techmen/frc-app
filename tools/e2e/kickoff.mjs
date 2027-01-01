@@ -1,4 +1,4 @@
-// node tools/e2e/kickoff-{weekend,events,crowd,join}.mjs (one at a time).
+// node tools/e2e/kickoff-{weekend,events,crowd,join,pages}.mjs (one at a time).
 import { launchBrowser, startFixtureServer, VIEWPORTS, waitForFixture } from './lib.mjs'
 import { IDS } from '../../src/dev/fixture/personas.js'
 

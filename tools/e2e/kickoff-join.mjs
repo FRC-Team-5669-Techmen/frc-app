@@ -3,6 +3,25 @@ import { IDS } from '../../src/dev/fixture/personas.js'
 import { run } from './kickoff.mjs'
 
 await run(async (open, origin) => {
+  // A failed status read must not invite a second application.
+  const returning = await open('pending', 1440)
+  await returning.evaluate(() => {
+    const fx = window.__fx
+    const rpc = fx.supabase.rpc
+    window.lost = true
+    fx.supabase.rpc = (name, ...args) => {
+      if (window.lost && name === 'my_access_request_status') fx.failNext(name)
+      return rpc(name, ...args)
+    }
+    history.pushState({}, '', '/dashboard')
+    dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await returning.waitForSelector('.gate-form,.gate-card [role=alert]')
+  assert.equal(await returning.locator('.gate-form').count(), 0)
+  await returning.evaluate(() => { window.lost = false })
+  await returning.getByText('Request pending', { exact: true }).waitFor({ timeout: 20000 })
+  await returning.context().close()
+
   const page = await open('signedout')
   const email = await page.evaluate(() => {
     const email = window.__fx.personas.pending.email

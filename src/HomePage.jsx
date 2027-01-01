@@ -127,7 +127,7 @@ export default function HomePage({ session, hasRole = () => false }) {
   const [so, setSo] = useState(null)
   const [soForm, setSoForm] = useState(false)
   const [myResp, setMyResp] = useState(undefined) // next event: 'going' | 'maybe' | 'declined' | null
-  const [rsvpError, setRsvpError] = useState('')
+  const [failedRsvpId, setFailedRsvpId] = useState(null)
   const [rsvping, setRsvping] = useState(false)
 
   const glance = useGlance()
@@ -245,7 +245,7 @@ export default function HomePage({ session, hasRole = () => false }) {
   // RSVP write — same upsert shape as SchedulePage's upsertSignup.
   async function rsvp(response) {
     if (!nextId || rsvping) return
-    setRsvpError('')
+    setFailedRsvpId(null)
     setRsvping(true)
     const next = myResp === response ? null : response // tap again to clear
     const { error } = next === null
@@ -256,7 +256,7 @@ export default function HomePage({ session, hasRole = () => false }) {
           values: { event_id: nextId, member_id: uid, response: next, updated_at: new Date().toISOString() },
           options: { onConflict: 'event_id,member_id' } })
     setRsvping(false)
-    if (error) setRsvpError('Could not confirm your RSVP. Check the schedule.')
+    if (error) setFailedRsvpId(nextId)
   }
 
   if (allEvents === null) {
@@ -411,7 +411,7 @@ export default function HomePage({ session, hasRole = () => false }) {
                   <button className={`mb-rsvp-btn${myResp === 'maybe' ? ' on' : ''}`}
                     onClick={() => rsvp('maybe')} disabled={!next.rsvp_enabled || rsvping || myResp === undefined}>Maybe</button>
                 </div>
-                {rsvpError && <span role="alert">{rsvpError}</span>}
+                {failedRsvpId === nextId && <span role="alert">Could not confirm your RSVP. Check the schedule.</span>}
               </>
             ) : (
               <span className="mb-tile-detail hud-mono mb-next-none">No upcoming events</span>
