@@ -39,12 +39,18 @@ function inQuietHours(prefs: any, now = new Date()): boolean {
   return qh.start <= qh.end ? (t >= qh.start && t < qh.end) : (t >= qh.start || t < qh.end)
 }
 async function sendToMember(admin: any, target: any) {
-  const { data: prof } = await admin
+  const { data: prof, error: profError } = await admin
     .from('profiles').select('notification_prefs').eq('id', target.member_id).maybeSingle()
+  if (profError) throw profError
   const prefs = prof?.notification_prefs ?? {}
   if (prefs.enabled === false) return { skipped: 'disabled' }
   if (target.category && prefs[target.category] === false) return { skipped: 'category-off' }
   if (inQuietHours(prefs)) return { skipped: 'quiet-hours' }
+
+  const { data: subs, error: subsError } = await admin
+    .from('push_subscriptions').select('endpoint, p256dh, auth').eq('member_id', target.member_id)
+  if (subsError) throw subsError
+  if (!subs || subs.length === 0) return { skipped: 'no-subscription' }
 
   const { error: dErr } = await admin
     .from('notifications_sent')
@@ -53,10 +59,6 @@ async function sendToMember(admin: any, target: any) {
     if (dErr.code === '23505') return { skipped: 'duplicate' }
     throw dErr
   }
-
-  const { data: subs } = await admin
-    .from('push_subscriptions').select('endpoint, p256dh, auth').eq('member_id', target.member_id)
-  if (!subs || subs.length === 0) return { skipped: 'no-subscription' }
 
   const payload = JSON.stringify({
     title: target.title, body: target.body, url: target.url,
@@ -98,9 +100,10 @@ const isIn = (evs: any[]) =>
 async function eventReminders(admin: any) {
   const now = new Date()
   const in24 = new Date(now.getTime() + 24 * 3600_000)
-  const { data: events } = await admin
+  const { data: events, error: eventsError } = await admin
     .from('events').select('id, title, starts_at, mandatory')
     .gte('starts_at', now.toISOString()).lte('starts_at', in24.toISOString())
+  if (eventsError) throw eventsError
   if (!events || events.length === 0) return
   const ids = events.map((e: any) => e.id)
 
@@ -110,14 +113,16 @@ async function eventReminders(admin: any) {
     perMember.get(mid)!.add(eid)
   }
 
-  const { data: signups } = await admin
+  const { data: signups, error: signupsError } = await admin
     .from('event_signups').select('event_id, member_id, response')
     .in('event_id', ids).in('response', ['going', 'maybe'])
+  if (signupsError) throw signupsError
   for (const su of signups ?? []) add(su.member_id, su.event_id)
 
   const mandatory = events.filter((e: any) => e.mandatory)
   if (mandatory.length) {
-    const { data: active } = await admin.from('profiles').select('id').eq('status', 'active')
+    const { data: active, error: activeError } = await admin.from('profiles').select('id').eq('status', 'active')
+    if (activeError) throw activeError
     for (const a of active ?? []) for (const e of mandatory) add(a.id, e.id)
   }
 
