@@ -28,8 +28,9 @@ async function as(id, sql, args=[], delay=0) {
 const enter = "attendance_record('in','shop','nfc','build')"
 const ask = "(request_signout('Built the chassis',true,'shop','button')).id"
 const leave = "(approve_signout($1)).status"
-const pulse = "staff_add_event($1,$2,clock_timestamp(),'build','Staff override from the presence board')"
-const quickPulse = (id, type) => as(IDS.mentor,pulse,[id,type])
+// Quick pulse (0071): the tap carries the newest event the screen read.
+const lastId = async id => (await q('select id from attendance_events where user_id=$1 order by event_time desc,id desc limit 1',[id]))[0]?.id ?? null
+const quickPulse = async (id, type, seen) => as(IDS.mentor,'staff_pulse($1,$2,$3)',[id,type,seen===undefined ? await lastId(id) : seen])
 const events = id => q('select id,type,category,event_time,note,method from attendance_events where user_id=$1 order by event_time,id',[id])
 const hours = async (id, date) => Number((await q(`select _member_hours($1, $2::date::timestamp at time zone 'America/Los_Angeles',
   ($2::date+1)::timestamp at time zone 'America/Los_Angeles') as n`,[id,date]))[0].n)
@@ -67,7 +68,9 @@ try {
   const [phone,late,venue,night,dst,forgot,a,b,staff,stale,over1,over2,long,mentor,volunteer,after,waiting,newMember] = people.slice(60)
   await q("update profiles set approved=false where id=$1",[newMember])
   const [attempt]=await Promise.allSettled([as(newMember,enter)])
-  issue('membership gate before approval', (await events(newMember)).length===0,attempt.reason?.code || attempt.status)
+  // Deliberately not a database rule (0071's header): the app keeps an account
+  // nobody approved off the tag screen, and its rows show on no board.
+  console.log('NOT TAKEN membership gate in SQL before approval',attempt.reason?.code || attempt.status)
   await q("update profiles set approved=true where id=$1",[newMember])
   if (!(await events(newMember)).length) await as(newMember,enter)
   await as(IDS.mentor,leave,[await as(newMember,ask)])
@@ -168,12 +171,25 @@ try {
   assert.equal(await as(IDS.mentor,leave,[waitingId]),'withdrawn')
   assert.equal((await events(waiting)).length,2)
   console.log('PASS late approval after auto-close cannot add an OUT')
-  await quickPulse(staff,'in')
-  await sleep(100)
-  try { await quickPulse(staff,'in') } catch(e) { assert.equal(e.code,'22023') }
-  await quickPulse(staff,'out')
+  // Two staff confirm "Sign in now" for the same student at the same instant.
+  const twoStaff = await Promise.allSettled([quickPulse(staff,'in',null),as(IDS.admin,'staff_pulse($1,$2,$3)',[staff,'in',null])])
+  issue('two staff, one sign-in',twoStaff.filter(r=>r.status==='fulfilled').length===1 && twoStaff.find(r=>r.status==='rejected')?.reason?.code==='22023',twoStaff.map(r=>r.reason?.code || r.status))
+  // A wall that still shows them out (it read no event) taps again.
+  const [staleTap] = await Promise.allSettled([quickPulse(staff,'in',null)])
+  issue('a tap from a screen that is out of date is refused',staleTap.reason?.code==='22023',staleTap.reason?.code || staleTap.status)
+  // The student asks to sign out; the wall's "Sign out now" was read before that.
+  await q("update member_roles set role='student' where member_id=$1",[staff])
+  const seenIn = await lastId(staff)
+  const asked = await as(staff,ask)
+  const [overRequest] = await Promise.allSettled([quickPulse(staff,'out',seenIn)])
+  issue('a staff sign-out never skips a waiting note',overRequest.reason?.code==='22023',overRequest.reason?.code || overRequest.status)
+  assert.equal(await as(IDS.mentor,leave,[asked]),'approved')
   const types = (await events(staff)).map(e=>e.type)
   issue('double pulse should produce one pair',types.join()==='in,out',types)
+  // Out, in and out again by pulse alone.
+  await quickPulse(staff,'in'); await quickPulse(staff,'out')
+  assert.deepEqual((await events(staff)).map(e=>e.type),['in','out','in','out'])
+  assert.equal((await q("select count(*)::int n from attendance_audit where member_id=$1 and reason='Staff override from the presence board'",[staff]))[0].n,3)
   await as(stale,enter)
   const old = await as(stale,ask)
   await as(IDS.mentor,"staff_add_event($1,'out',clock_timestamp(),'build','Reconstructed missing checkout')",[stale])
@@ -181,8 +197,9 @@ try {
   const fresh = await as(stale,ask)
   issue('request belongs to new IN',fresh!==old,await as(IDS.mentor,leave,[fresh]))
   await checkHistories()
-  if (process.env.HOURS_PROPOSAL==='1') assert.deepEqual(findings,[])
-  else console.log('Outstanding database findings:',findings.length)
+  // 0071 closed every finding this script used to print; one coming back fails it.
+  assert.deepEqual(findings,[])
+  console.log('hours-true: 0 findings')
 } catch(error) {
   console.log(error.message,error.code,error.where)
   throw error

@@ -11,12 +11,16 @@ export { CATEGORIES, DEFAULT_CATEGORY, categoryLabel, categoryColor, loggedTypeT
 // Match the database's (event_time, id) order. Date.parse truncates
 // Postgres timestamps to milliseconds, so compare the remainder on ties.
 function micros(time) {
+  if (typeof time !== 'string') return 0
   return Number((String(time).match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0').slice(3, 6))
 }
+// A fixture or an optimistic row can carry a Date or a number; Date.parse would
+// drop a Date's milliseconds and turn a number into NaN.
+const timeMs = (t) => (typeof t === 'string' ? Date.parse(t) : new Date(t).getTime())
 export function compareEvents(a, b) {
-  return Date.parse(a.event_time) - Date.parse(b.event_time)
+  return timeMs(a.event_time) - timeMs(b.event_time)
     || micros(a.event_time) - micros(b.event_time)
-    || (a.id && b.id ? a.id.localeCompare(b.id) : 0)
+    || (a.id && b.id && a.id !== b.id ? (String(a.id) < String(b.id) ? -1 : 1) : 0)
 }
 
 // ── Forgot-to-sign-out cap ──────────────────────────────────────────────────

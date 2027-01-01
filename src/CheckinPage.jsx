@@ -218,12 +218,16 @@ export default function CheckinPage({ session }) {
         recordLocalTap(deviceStore(), session.user.id, 'in', Date.now(), DEFAULT_CATEGORY); setCompetition(geo.event.title)
         setEventType('in'); setEventTime(new Date()); setStatus('success')
       } else { await insertEvent('in', LOCATION_REQUIRED ? !exempt : null); afterCheckin() }
-      // A team meeting on now: the same scan logs present or late (0014).
-      const m = await liveMeeting(supabase)
-      if (m) {
-        const r = await meetingCheckin(supabase, m.id, session.user.id)
-        if (r) setMeeting({ title: m.title, status: r.status, at: r.scanned_at })
-      }
+      // A team meeting on now: the same scan logs present or late (0014). The
+      // check-in above is saved, so nothing here may replace its receipt: a
+      // mark that could not be confirmed says so on the receipt instead.
+      try {
+        const m = await liveMeeting(supabase)
+        if (m) {
+          const r = await meetingCheckin(supabase, m.id, session.user.id)
+          if (r) setMeeting({ title: m.title, status: r.status, at: r.scanned_at, missed: !!r.missed })
+        }
+      } catch (e) { console.error(e) }
     } catch (err) {
       // 22023 here is the server saying the session is ALREADY open: a second
       // tab from a double tag tap, or a retry after Wi-Fi dropped the first
@@ -284,7 +288,7 @@ export default function CheckinPage({ session }) {
         const mine = await myMeetingCheckin(supabase, m.id, uid)
         if (mine === null) {
           const r = await meetingCheckin(supabase, m.id, session.user.id)
-          if (r) { setMeeting({ title: m.title, status: r.status, at: r.scanned_at }); setStatus('meeting'); return }
+          if (r) { setMeeting({ title: m.title, status: r.status, at: r.scanned_at, missed: !!r.missed }); setStatus('meeting'); return }
         }
       }
     }
@@ -641,14 +645,17 @@ export default function CheckinPage({ session }) {
   }
 
   if (status === 'meeting') {
-    const late = meeting?.status === 'late'
+    const missed = !!meeting?.missed
+    const late = meeting?.status === 'late' || missed
     return (
       <div className={`checkin-wrap ${late ? 'checkin-duplicate' : 'checkin-checkout'}`}>
         <CheckinHeader tag="MEETING" />
         <div className="checkin-mark" aria-hidden="true">{late ? '!' : '✓'}</div>
         <h1 className="checkin-name">{memberName}</h1>
-        <p className="checkin-status" role="status">{late ? 'LATE' : 'PRESENT'} · {fmtClockLA(meeting.at)}</p>
-        <p className="checkin-loc">{meeting.title}. You stay signed in.</p>
+        {missed
+          ? <p className="checkin-status" role="alert" data-meeting-missed>NO SIGNAL · MEETING NOT MARKED</p>
+          : <p className="checkin-status" role="status">{late ? 'LATE' : 'PRESENT'} · {fmtClockLA(meeting.at)}</p>}
+        <p className="checkin-loc">{missed ? `${meeting.title}. You stay signed in. Tap your tag again to mark the meeting.` : `${meeting.title}. You stay signed in.`}</p>
         <button onClick={() => setStatus('signout')} className="checkin-secondary">Sign out instead</button>
         <Link to="/dashboard" className="checkin-home-link">VIEW STATUS →</Link>
       </div>
@@ -685,7 +692,7 @@ export default function CheckinPage({ session }) {
       <p className="checkin-loc">{locDisplay}</p>
       {isIn && competition && <p className="checkin-meeting" data-competition-receipt>Competition · {competition}</p>}
       {isIn && meeting && (
-        <p className="checkin-meeting">{meeting.status === 'late' ? 'LATE' : 'PRESENT'} · {meeting.title}</p>
+        <p className="checkin-meeting" data-meeting-missed={meeting.missed ? '' : undefined}>{meeting.missed ? 'MEETING NOT MARKED · tap your tag again' : `${meeting.status === 'late' ? 'LATE' : 'PRESENT'} · ${meeting.title}`}</p>
       )}
       {isIn && watchOnly && <p className="checkin-meeting" data-watch-only>WATCH ONLY · no shop tools until your checklist is done</p>}
       {isIn && tasks && tasks.length > 0 && (

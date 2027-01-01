@@ -360,7 +360,9 @@ insert into t0019_cases (n, fn, setup, direct, call, fp, pos, neg, needs_change,
  $s$select pg_temp.rows_fp('select * from public.attendance_events where location = ''t0019''', array['id'])$s$,
  'S', 'anon', true, null),
 
-(15, 'attendance_record (the Check Out button)', null,
+-- 0071: a staff direct sign-out needs an open session, so the mentor is signed in first.
+(15, 'attendance_record (the Check Out button)',
+ $s$insert into public.attendance_events (user_id, type, location, method, category, event_time) values ({M}::uuid, 'in', 't0019 open', 'nfc', 'build', now() - interval '1 hour')$s$,
  array[$s$insert into public.attendance_events (user_id, type, location, method, note, cleanup_confirmed) values ({me}, 'out', 't0019 button', null, 'Finished the test build', true)$s$],
  $s$select public.attendance_record('out', 't0019 button', null, null, null, 'Finished the test build', true)$s$,
  $s$select pg_temp.rows_fp('select * from public.attendance_events where location = ''t0019 button''', array['id'])$s$,

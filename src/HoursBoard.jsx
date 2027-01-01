@@ -69,6 +69,9 @@ const readReviews = () => fetchAllRows(() => supabase.from('session_reviews')
   .select('id, user_id, checkout_id').in('status', ['pending', 'voided']).order('id'))
 
 const fmtCell = h => (h ?? 0).toFixed(1)
+// In a download: four decimals is a third of a second, so a summed column
+// matches the total, and a cell still reads as hours.
+const csvHours = h => Math.round((h ?? 0) * 10000) / 10000
 
 function downloadCsv(lines, filename) {
   // The BOM tells Excel on Windows the file is UTF-8 (accented names).
@@ -373,14 +376,14 @@ export default function HoursBoard({ hasRole = () => false }) {
           csvTime(s.inTime), fmtLocation(s.inLoc),
           s.open ? '(open)' : csvTime(s.outTime),
           s.open ? '' : fmtLocation(s.outLoc),
-          s.ms / 3600000, flagged,
+          csvHours(s.ms / 3600000), flagged,
         ].map(csv).join(','))
       }
     }
     for (const l of (allLogged ?? [])) {
       lines.push([
         nameById[l.member_id] || '—', categoryLabel(loggedTypeToCategory(l.type)), l.date,
-        '', '', '', '', parseFloat(l.hours) || 0, '',
+        '', '', '', '', csvHours(parseFloat(l.hours) || 0), '',
       ].map(csv).join(','))
     }
     downloadCsv(lines, `techmen-hours-${todayLA()}.csv`)
@@ -400,19 +403,19 @@ export default function HoursBoard({ hasRole = () => false }) {
     for (const r of (matrixSorted ?? matrix.rows)) {
       const cells = [r.name]
       for (const w of matrix.weeks) {
-        for (const k of w.days) cells.push(r.perDay[k])
-        cells.push(r.weekSub[w.key])
+        for (const k of w.days) cells.push(csvHours(r.perDay[k]))
+        cells.push(csvHours(r.weekSub[w.key]))
       }
-      cells.push(r.total)
+      cells.push(csvHours(r.total))
       lines.push(cells.map(csv).join(','))
     }
 
     const foot = ['Daily Total']
     for (const w of matrix.weeks) {
-      for (const k of w.days) foot.push(matrix.dailyTotal.perDay[k])
-      foot.push(matrix.dailyTotal.weekSub[w.key])
+      for (const k of w.days) foot.push(csvHours(matrix.dailyTotal.perDay[k]))
+      foot.push(csvHours(matrix.dailyTotal.weekSub[w.key]))
     }
-    foot.push(matrix.dailyTotal.total)
+    foot.push(csvHours(matrix.dailyTotal.total))
     lines.push(foot.map(csv).join(','))
 
     downloadCsv(lines, `techmen-matrix-${todayLA()}.csv`)

@@ -152,7 +152,7 @@ export function rowsToCsv(rows) {
       r.date,
       r.inTime ? csvTime(r.inTime) : '',
       r.open ? '(open)' : (r.outTime ? csvTime(r.outTime) : ''),
-      r.hours,
+      Math.round(r.hours * 10000) / 10000,
       r.wasCapped ? 'yes' : '',
       r.manual ? 'yes' : '',
       r.review ? 'review' : '',

@@ -116,10 +116,10 @@ async function fetchMissedCheckouts() {
 
   return raw.map(r => ({
     ...r,
-    durationMs: sessionsFromEvents([
+    durationMs: evtMap[r.checkin_id] && evtMap[r.checkout_id] ? sessionsFromEvents([
       { ...evtMap[r.checkin_id], type: 'in' },
       { ...evtMap[r.checkout_id], type: 'out' },
-    ])[0]?.ms,
+    ])[0]?.ms ?? 0 : 0,
     checkinTime:  evtMap[r.checkin_id]?.event_time,
     checkoutTime: evtMap[r.checkout_id]?.event_time,
     member:       profMap[r.user_id],

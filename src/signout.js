@@ -122,17 +122,19 @@ export async function myMeetingCheckin(client, eventId, uid) {
 
 // -> { status: 'present' | 'late', scanned_at } | null (legacy or refused)
 export async function meetingCheckin(client, eventId, uid) {
+  // meeting_checkin keeps the first mark (on conflict do nothing) and answers
+  // with it, so a dropped call is safe to send again: the present or late the
+  // first one earned stands.
   try {
-    const { data, error } = await client.rpc('meeting_checkin', { p_event: eventId })
+    const { data, error } = await retryRead(() => client.rpc('meeting_checkin', { p_event: eventId }))
     if (error) throw error
     return Array.isArray(data) ? data[0] ?? null : data
   } catch (error) {
     if (!isDropped(error)) return null
-    // The server may have marked this scan already. Recover its original
-    // present/late status without sending another scan.
-    const mark = await myMeetingCheckin(client, eventId, uid)
+    // Still no answer: the mark may be there all the same.
+    const mark = uid ? await myMeetingCheckin(client, eventId, uid) : null
     if (mark?.status) return mark
-    throw error
+    return { missed: true }
   }
 }
 

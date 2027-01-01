@@ -74,11 +74,21 @@ export default function QuickPulseControl({ memberId, name, since, onChanged }) 
       if (isIn && pending) {
         await approveSignout(supabase, pending.id)
       } else {
-        const { error } = await supabase.rpc('staff_add_event', {
-          p_member: memberId, p_type: isIn ? 'out' : 'in', p_event_time: new Date().toISOString(),
-          p_category: 'build', p_reason: REASON,
-        })
-        if (error) throw error
+        // staff_pulse (0071) locks the member and refuses when their newest
+        // event is no longer the one read above, which the check above cannot
+        // do for two taps at the same instant. Before 0071: the old call.
+        const type = isIn ? 'out' : 'in'
+        let { error } = await supabase.rpc('staff_pulse', { p_member: memberId, p_type: type, p_expect: data?.[0]?.id ?? null })
+        if (error && isSchemaMissing(error)) {
+          ({ error } = await supabase.rpc('staff_add_event', {
+            p_member: memberId, p_type: type, p_event_time: new Date().toISOString(),
+            p_category: 'build', p_reason: REASON,
+          }))
+        }
+        if (error) {
+          if (error.code === '22023') onChanged?.()
+          throw error
+        }
       }
       setMsg(isIn ? `${name} signed out.` : `${name} signed in.`)
       onChanged?.()
@@ -86,7 +96,7 @@ export default function QuickPulseControl({ memberId, name, since, onChanged }) 
       if (isDropped(err)) {
         setMsg('No signal. Check the current status before trying again.')
         onChanged?.()
-      } else setMsg(`Not done${err?.code ? ` (${err.code})` : ''}: ${err?.message ?? 'try again'}`)
+      } else setMsg(err?.code && err.code !== '22023' ? `Not done (${err.code}): ${err?.message ?? 'try again'}` : `Not done: ${err?.message ?? 'try again'}`)
     }
     setArmed(false)
     setBusy(false)

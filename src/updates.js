@@ -9,6 +9,12 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2026-12-31', title: 'Hours that add up', items: [
+    'My Hours, Team Hours and the family page now count the same sessions. A session a mentor has not reviewed yet is left out everywhere until it is reviewed.',
+    'If your hours cannot load, the page says so. It no longer shows a smaller total.',
+    'Two taps, two phones or a dropped answer no longer leave you checked in twice or show "Not sent" for a sign-out that was sent.',
+    'If the Wi-Fi drops as you scan into a meeting, your check-in stays and the screen tells you to tap again to mark the meeting.',
+  ] },
   { date: '2026-12-31', title: 'FLL and volunteer hours', items: [
     'Going from FRC to FLL: scan the FLL tag, write what you did and tap Switch to FLL. Your FRC hours end there and count, and FLL hours start. No approval needed.',
     'Coming back: scan the shop tag, sign out of FLL with a note, then tap Start FRC hours.',

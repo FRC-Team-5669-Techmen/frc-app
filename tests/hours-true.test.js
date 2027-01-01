@@ -25,7 +25,8 @@ test('250 synthetic histories vs elapsed time from known pairs, including LA mid
     // Decision 13 excludes adjustments in exports.
     expect(totalsByCategory(rows).total).toBeCloseTo(total+1.25, 9)
     const csv = rowsToCsv(rows.filter(r => !r.review)).split('\r\n').slice(1)
-    expect(csv.reduce((n, line) => n+Number(line.split('","')[6]), 0)).toBeCloseTo(total+1.25, 7)
+    // Each row is written to four decimals (a third of a second).
+    expect(csv.reduce((n, line) => n+Number(line.split('","')[6]), 0)).toBeCloseTo(total+1.25, 2)
   }
 })
 
@@ -58,3 +59,40 @@ test('two phones asking together read back the winning request without another w
   expect(await requestSignout(client,{ uid:'u', note:'Tested intake' })).toMatchObject({row:{id:'first'}})
   expect(writes).toBe(1)
 })
+
+test('three one-minute visits download as 0.05 hours, not 0.06, in cells that read as hours', () => {
+  const t0 = Date.parse('2027-01-09T18:00:00Z'), M = 60000
+  const events = [0,1,2].flatMap(i => [event(`i${i}`,'in',t0+i*10*M), event(`o${i}`,'out',t0+(i*10+1)*M)])
+  const cells = rowsToCsv(buildRows({u:'Test'}, events, [], {})).split('\r\n').slice(1).map(line => line.split('","')[6])
+  expect(cells).toEqual(['0.0167','0.0167','0.0167'])
+  expect(Math.round(cells.reduce((n, c) => n+Number(c), 0)*100)/100).toBe(0.05)
+})
+
+test('event order takes a Date or a number for the time, and ids in plain order', async () => {
+  const { compareEvents, sessionsFromEvents } = await import('../src/hoursUtils.js')
+  const at = Date.parse('2027-01-09T16:00:00.500Z')
+  // Date.parse(new Date(...)) would drop the half second and put the OUT first.
+  const pair = [{ id:'b', type:'out', event_time:new Date(at+400) }, { id:'a', type:'in', event_time:new Date(at) }]
+  expect(sessionsFromEvents(pair)[0]).toMatchObject({ open:false, ms:400 })
+  expect(sessionsFromEvents([{ id:'a', type:'in', event_time:at }, { id:'b', type:'out', event_time:at+60000 }])[0].ms).toBe(60000)
+  const same = '2027-01-09T16:00:00.123456Z'
+  expect(compareEvents({ id:'0a', event_time:same }, { id:'a0', event_time:same })).toBeLessThan(0)
+  expect(compareEvents({ id:'a0', event_time:same }, { id:'a0', event_time:same })).toBe(0)
+})
+
+test('a dropped meeting scan is sent again and keeps its first mark; one that never lands says so', async () => {
+  const { meetingCheckin } = await import('../src/signout.js')
+  const dropped = { message:'TypeError: Failed to fetch' }
+  const marks = { select(){return this}, eq(){return this}, limit: async () => ({ data:[] }) }
+  let calls = 0
+  const flaky = { rpc: async () => (++calls < 3 ? { error:dropped } : { data:{ status:'present', scanned_at:'t' } }), from: () => marks }
+  expect(await meetingCheckin(flaky,'e','u')).toMatchObject({ status:'present' })
+  expect(calls).toBe(3)
+  const dead = { rpc: async () => ({ error:dropped }), from: () => marks }
+  expect(await meetingCheckin(dead,'e','u')).toEqual({ missed:true })
+  // Landed on the server, every answer lost: the mark is read back.
+  const landed = { rpc: async () => ({ error:dropped }), from: () => ({ ...marks, limit: async () => ({ data:[{ status:'late', scanned_at:'t' }] }) }) }
+  expect(await meetingCheckin(landed,'e','u')).toMatchObject({ status:'late' })
+  // A refusal (the meeting ended) is not a missed mark.
+  expect(await meetingCheckin({ rpc: async () => ({ error:{ code:'22023', message:'The meeting is not on right now' } }) },'e','u')).toBe(null)
+}, 20000)

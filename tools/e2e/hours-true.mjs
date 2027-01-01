@@ -51,7 +51,8 @@ async function compareScreens(display,hours,day,count=1,pending=false) {
   const lines = (await readFile(await file.path(),'utf8')).trim().split(/\r?\n/)
   const rows = lines.slice(1).map(line=>line.split('","'))
   const sum = rows.reduce((n,row)=>n+Number(row[6]),0)
-  check('Reports CSV excluding pending',sum===hours && rows.length===count && rows.every(r=>r[3]===day),[sum,day])
+  // Each cell is written to four decimals.
+  check('Reports CSV excluding pending',Math.abs(sum-hours)<=rows.length*0.00005 && rows.length===count && rows.every(r=>r[3]===day),[sum,day])
 }
 try {
   await open('/_fixture','student')

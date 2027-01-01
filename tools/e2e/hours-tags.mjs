@@ -59,7 +59,8 @@ try {
   })
   await confirm(p)
   await p.locator('.checkin-meeting',{hasText:'PRESENT'}).waitFor({timeout:6500})
-  assert.deepEqual(await p.evaluate(()=>[window.meetingReads,window.meetingWrites]),[2,1])
+  // The write is sent again (the server keeps the first mark), then read back.
+  assert.deepEqual(await p.evaluate(()=>[window.meetingReads,window.meetingWrites]),[2,3])
   assert.match(await p.textContent('.checkin-meeting'),/PRESENT/)
   await p.close()
   p = await tap('/checkin')
