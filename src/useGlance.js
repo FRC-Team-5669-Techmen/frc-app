@@ -2,7 +2,7 @@ import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useCallback } from 'react'
 import { visiblePoll } from './visiblePoll'
 import { supabase } from './supabase'
-import { computePresence, presenceSinceISO } from './presence'
+import { computePresence, presenceSinceISO, startOfTodayISO } from './presence'
 import { laDayKey } from './eventDays'
 import { computeShopStatus, SHOP_OPEN_KINDS } from './shopStatus'
 
@@ -20,11 +20,11 @@ export function useGlance() {
   const [g, setG] = useState(null)
 
   const load = useCallback(async () => {
-    const nowISO = new Date().toISOString()
+    const todayISO = startOfTodayISO()
 
     const [{ data: events, error }, { data: todayEvents }] = await Promise.all([
       supabase.from('events').select('id, title, kind, starts_at, ends_at, location, rsvp_enabled')
-        .gt('ends_at', nowISO).order('starts_at', { ascending: true }).limit(50),
+        .gte('ends_at', todayISO).order('starts_at', { ascending: true }).limit(50),
       // Presence reads from presenceSinceISO(), not today: a session open across
       // LA midnight still counts, as it does on the member's own tile.
       withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
