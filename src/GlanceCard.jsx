@@ -1,7 +1,6 @@
 import { Link } from 'react-router-dom'
-import { startOfTodayISO } from './presence'
 import { fmtTime, fmtDay } from './shopStatus'
-import { useGlance, startOfTomorrowISO } from './useGlance'
+import { useGlance } from './useGlance'
 import './GlanceCard.css'
 
 // One-look "what's up" card: shop open/closed (from today's build windows),
@@ -14,8 +13,8 @@ export default function GlanceCard({ flush = false }) {
 
   if (!g) return null
 
-  const { shop, present, next, moreToday } = g
-  const nextIsToday = next && next.starts_at >= startOfTodayISO() && next.starts_at < startOfTomorrowISO()
+  if (g.error) return <section className="glance"><Link className="glance-next" to="/schedule" role="alert">{g.error}</Link></section>
+  const { shop, present, next, moreToday, nextIsToday } = g
 
   return (
     <section className={`glance${flush ? ' glance-flush' : ''}`}>
