@@ -38,7 +38,9 @@ const synced = (iso) => iso ? new Date(iso).toLocaleString('en-US', { month: 'sh
 
 export default function BuildPage({ today: todayIn = null }) {
   const [st, setSt] = useState({ loading: true })
-  const today = todayIn ?? laToday()
+  const [day, setDay] = useState(() => laToday())
+  useEffect(() => visiblePoll(() => setDay(laToday()), 15000), [])
+  const today = todayIn ?? day
 
   useEffect(() => {
     let request = 0

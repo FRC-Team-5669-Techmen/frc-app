@@ -24,6 +24,9 @@ const ok = (data) => ({ data, error: null })
 const isStaff = (p) => !!p?.isStaff
 const isAdmin = (p) => !!p?.isAdmin
 const laDate = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+// As in 0015, the Monday determines which weekly target applies.
+const requiredFor = (s, monday) => monday >= s.build_season_start && monday <= s.build_season_end
+  ? s.build_weekly_hours : s.weekly_hours
 const mondayOf = (t) => {
   const d = new Date(`${laDate(t)}T12:00:00Z`)
   const dow = (d.getUTCDay() + 6) % 7
@@ -62,10 +65,6 @@ function since(db, member) {
     ?? rows(db, 'profiles').find(p => p.id === member)?.created_at
   const first = joined ? nextMonday(mondayOf(Date.parse(joined))) : start
   return first > start ? first : start
-}
-function weekTarget(db, mon) {
-  const s = rows(db, 'standing_settings')[0]
-  return mon >= s?.build_season_start && mon <= s?.build_season_end ? s.build_weekly_hours : s?.weekly_hours ?? 2
 }
 
 function monthMeetings(db, member, now) {
@@ -175,7 +174,7 @@ export default {
         member: m, name: nameOf(db, m), applies: isStudent(db, m), since: since(db, m),
         standing: recs.some((r) => r.status === 'removed') ? 'removed' : recs.some((r) => ['open', 'proposed'].includes(r.status)) ? 'probation' : 'good',
         records: recs,
-        week: { start: mon, hours: hoursBetween(db, m, from, to), required: weekTarget(db, mon) },
+        week: { start: mon, hours: hoursBetween(db, m, from, to), required: requiredFor(s, mon) },
         month: { ...mm, late_absences: Math.floor(mm.lates / 3), pct: s.meeting_pct },
         weeks: rows(db, 'standing_weeks').filter((w) => w.member_id === m).sort((a, b) => b.week_start.localeCompare(a.week_start)),
         months: rows(db, 'standing_months').filter((w) => w.member_id === m),
@@ -202,7 +201,7 @@ export default {
         const mm = monthMeetings(db, p.id, now)
         return {
           member_id: p.id, name: nameOf(db, p.id), standing: open.length ? 'probation' : 'good',
-          open_kinds: open.map((r) => `${r.kind}:${r.status}`), week_hours: hoursBetween(db, p.id, from, to), week_required: weekTarget(db, mon),
+          open_kinds: open.map((r) => `${r.kind}:${r.status}`), week_hours: hoursBetween(db, p.id, from, to), week_required: requiredFor(rows(db, 'standing_settings')[0] ?? { weekly_hours: 2 }, mon),
           month_counted: mm.counted, month_attended: mm.attended, month_lates: mm.lates,
           safety_count: rows(db, 'safety_violations').filter((v) => v.member_id === p.id).length,
         }

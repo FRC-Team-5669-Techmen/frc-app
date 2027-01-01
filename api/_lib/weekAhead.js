@@ -275,7 +275,9 @@ export function renderWeekAhead({ monday, sunday, events = [], deadlines = [] })
     for (const key of [...byDay.keys()].sort()) {
       lines.push(dayLabel(key))
       for (const ev of byDay.get(key)) {
-        lines.push(`  ${whenLine(ev)}  ${String(ev.kind || 'other').toUpperCase()}  ${ev.title}`)
+        const startDay = laDayKey(ev.starts_at)
+        const carry = startDay < key ? dayLabel(startDay) + ' ' : ''
+        lines.push(`  ${carry}${whenLine(ev)}  ${String(ev.kind || 'other').toUpperCase()}  ${ev.title}`)
         const facts = factsLine(ev)
         if (facts) lines.push(`  ${facts}`)
       }

@@ -30,6 +30,7 @@ const SORT_COLS = [
 ]
 
 export default function RosterPage() {
+  const [loadError, setLoadError] = useState(false)
   const [members, setMembers]     = useState(null)
   const [denied, setDenied]       = useState(false)
   const [pageError, setPageError] = useState('')
@@ -125,7 +126,7 @@ export default function RosterPage() {
       // admin check as P0001 with this text (admin_member_management.sql), so
       // the text match is what fires today and has to stay.
       if (error.code === '42501' || error.message.includes('Permission denied')) setDenied(true)
-      else setPageError(error.message)
+      else setLoadError(true)
       setMembers([])
       return
     }
@@ -133,6 +134,7 @@ export default function RosterPage() {
     // and merge onto each member by id.
     const { data: exemptRows } = await supabase.from('profiles').select('id, geofence_exempt')
     const exemptById = Object.fromEntries((exemptRows ?? []).map(r => [r.id, r.geofence_exempt === true]))
+    setLoadError(false)
     setMembers((data ?? []).map(m => ({ ...m, geofence_exempt: exemptById[m.id] ?? false })))
   }
 
@@ -289,6 +291,8 @@ export default function RosterPage() {
       ? { col, dir: s.dir === 'asc' ? 'desc' : 'asc' }
       : { col, dir: col === 'hours' ? 'desc' : 'asc' })
   }
+
+  if (loadError) return <div className="roster-wrap"><p className="roster-page-error" role="alert">Could not load members. Reload to try again.</p></div>
 
   if (members === null) {
     return <div className="roster-loading"><div className="roster-spinner" /></div>
