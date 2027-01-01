@@ -28,6 +28,11 @@ export default {
         event_time: new Date(Math.max(at, last ? Date.parse(last.event_time) + 1 : 0)).toISOString(),
         method: 'manual', location: 'manual', manual_entry: true, verified: true, overridden_by: user.id,
       })
+      engine.insertRow('attendance_audit', {
+        event_id: row.id, member_id: args.p_member, actor_id: user.id, action: 'insert',
+        reason: 'Staff override from the presence board', old_value: null,
+        new_value: { type: row.type, event_time: row.event_time, category: row.category, location: row.location, method: row.method },
+      })
       return { data: row.id, error: null }
     },
   },

@@ -33,10 +33,12 @@ Smaller: `compareEvents` took only ISO strings and compared ids with `localeComp
 
 0071 ends with `security_watch_wrap_all()` and prints two counts (no names).
 
-**Measured, 2027-01-01, on this tree.** `npm run build` green. `npm test` 1,956 of 1,956 in 150 files. `ds:audit` ok. `discord:calendar:test` 19 of 19. `history:verify` lossless. `test:checkin` 55 of 55. SQL harness 1,579 of 1,579 checks across 67 files, every migration applied twice. `tools/sql-harness/mutants-0071.mjs`: 13 of 13 permissive mutants caught. `tools/sql-harness/hours-true.mjs` against the database with 0071: 0 findings. Feature specs and the four hours drills: see the ledger entry's closing line.
+**Measured, 2027-01-01, on this tree.** `npm run build` green. `npm test` 1,956 of 1,956 in 150 files. `ds:audit` ok. `discord:calendar:test` 19 of 19. `history:verify` lossless. `test:checkin` 55 of 55. SQL harness 1,579 of 1,579 checks across 67 files, every migration applied twice. `tools/sql-harness/mutants-0071.mjs`: 13 of 13 permissive mutants caught. `tools/sql-harness/hours-true.mjs` against the database with 0071: 0 findings. The four hours drills (`tools/e2e/hours-{true,tags,wave,replies}.mjs`) pass; the replies drill caught a slip in fix 2 above (a failed FIRST read still showed an empty shop), fixed before landing. `test:features`: 10,024 of 10,024 at 375, 1152 and 1440.
 
 One older test changed for a reason worth knowing: `0019_connector_writes_rls_test.sql` check 15 had a mentor press Check Out while not signed in and expected a row. Under rule 4 that is refused, so the test signs the mentor in first.
 
 **Not verified.** Real phones. The live page. The text of `admin_merge_member` in production, which decides whether the merge check installs (read the Migrate log's NOTICE). Whether more faults remain that neither hunt found.
 
-**Not done, on purpose.** Nothing is on `main`; the push waits for Mr. Pina. The old records (forgotten sign-outs, twelve-hour sessions, double check-ins) are untouched: they wait for his tap.
+**Landed** on `main` on 2027-01-01, after Mr. Pina chose on a card to put the sign-in fixes live before Kickoff. Rule 1 changes a calculation, not a record: about 13 old sessions approved late now count their capped 12 hours in the weekly standing number, as My Hours already showed; he was told.
+
+**Not done, on purpose.** The old records (forgotten sign-outs, twelve-hour sessions, double check-ins) are untouched: they wait for his tap.

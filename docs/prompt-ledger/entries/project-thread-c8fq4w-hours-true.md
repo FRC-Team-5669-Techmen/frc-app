@@ -4,8 +4,8 @@
 - By: Claude project thread, for Mr. Pina (asked through the project's coordinator)
 - Owns: the files codex/hours-true changed (src/CheckinPage.jsx, src/signout.js, src/hoursUtils.js, src/QuickPulseControl.jsx, src/SignoutsPage.jsx, src/HoursBoard.jsx, src/MyHoursPage.jsx, src/MemberHoursAdmin.jsx, src/ParentHomePage.jsx, src/VerifyHoursPage.jsx, src/reporting.js, src/attendanceState.js and their tests), tools/sql-harness/hours-true.mjs, tools/sql-harness/mutants-0071.mjs, src/dev/fixture/features/zzhourstrue.js
 - Migration permitted: yes, 0071 (hours true)
-- Status: ready on the branch, NOT on main (held until Mr. Pina decides how usage is split)
-- Branch: claude/project-thread-c8fq4w
+- Status: landed 2027-01-01
+- Branch: claude/project-thread-c8fq4w, pushed to main (solo mode)
 
 ## The ask
 
