@@ -1,6 +1,7 @@
 // The pick board's whole computation in one place (ledger 0032), so the
 // page (PickBoard.jsx) and the connector's pick_board tool can never give
 // different answers. Pure: everything comes in as arguments.
+import { uniqueMatches, playedQual } from './results.js'
 import { aggregatePickLists } from './model.js'
 import { teamMatchSummary } from './match.js'
 import { superSummary } from './superscout.js'
@@ -15,15 +16,22 @@ export function feedResults(feed, key) {
     teams: (feed.teams ?? []).map(t => ({ n: t.team_number, name: t.payload?.name ?? '' })), matches: compactMatches(feed.matches ?? []) } : null
 }
 
-const playedIn = m => (m?.matches ?? []).filter(x => x.level === 'qm' && x.red?.score != null).length
-/** The saved pull is used while it is at least as far along as the live feed. Shared by the pick board and match strategy. */
+const playedIn = m => uniqueMatches(m?.matches).filter(playedQual).length
+/** Prefer complete results, then the newer correction for the same event. Shared by the pick board and match strategy. */
 export function latestResults(live, saved) {
-  return live && (!saved || playedIn(live) > playedIn(saved) || (!saved.teams?.length && live.teams.length)) ? live : saved
+  if (!live) return saved
+  if (!saved || (saved.event_key && live.event_key && saved.event_key !== live.event_key)) return live
+  const ahead = playedIn(live) - playedIn(saved)
+  if (ahead) return ahead > 0 ? live : saved
+  if (!live.matches?.length && saved.matches?.length) return saved
+  if (!saved.matches?.length && live.matches?.length) return live
+  const newer = Date.parse(live.fetched_at) > (Date.parse(saved.fetched_at) || 0)
+  return newer || (!saved.teams?.length && live.teams?.length) ? live : saved
 }
 
 /** Teams, names and the season prior the board ranks from. */
 export function boardInputs({ state = {}, records = [], prior = null }) {
-  const matches = state.matches?.matches ?? []
+  const matches = uniqueMatches(state.matches?.matches)
   const names = new Map()
   for (const t of state.matches?.teams ?? []) names.set(Number(t.n), t.name)
   for (const r of records) if (r.kind === 'team' && r.payload?.name) names.set(r.team_number, r.payload.name)
@@ -82,5 +90,5 @@ export function boardView({ state = {}, records = [], prior = null }) {
   const until = draft ? picksUntilOurs(draft, ourTeam) : null
   const available = id => !draft || pickable(draft, id)
   return { ourTeam, teams, names, matches, rows, ordered, overrides, autoRank, draft, clock, until, odds, available,
-    played: matches.filter(m => m.level === 'qm' && m.red?.score != null).length }
+    played: matches.filter(playedQual).length }
 }

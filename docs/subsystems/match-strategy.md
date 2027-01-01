@@ -57,3 +57,5 @@ Mr. Pina's ask: a match strategy board that lets us plan like the best Californi
 - Live opponent tendencies by phase (where each robot scores from) on the field: the scouting records do not carry positions yet.
 - Playoff alliance plans (playoff matches list and open, but carry no flag).
 - Real-device validation on iPhone and Android, and in a real queue.
+
+Before the first team rating, predicted scores, win odds, projection and flags are unavailable. A team with no rating still uses the event average once there is a sample.

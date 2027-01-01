@@ -9,6 +9,7 @@
 // on this device too, so a phone that loses signal in the stands still has
 // the schedule.
 import { useEffect, useState } from 'react'
+import { uniqueMatches, scored } from './results.js'
 import { eventDayKeys } from '../eventDays'
 import { matchIdentity, isExternalEvidence } from './provenance'
 
@@ -40,12 +41,11 @@ export function pickEventKey(events, comp) {
 
 /** Qualification schedule from a feed: [{ key: 'qm12', n, red: [..], blue: [..], played }], in match order. */
 export function scheduleFrom(feed) {
-  return (feed?.matches ?? []).flatMap(m => {
+  return uniqueMatches(feed?.matches).flatMap(m => {
     const n = /_qm(\d+)$/.exec(m?.key ?? '')?.[1]
     if (!n) return []
     const red = (m.alliances?.red?.teams ?? []).map(Number), blue = (m.alliances?.blue?.teams ?? []).map(Number)
-    const s = m.alliances?.red?.score
-    return [{ key: `qm${n}`, n: Number(n), red, blue, played: typeof s === 'number' && s >= 0 }]
+    return [{ key: `qm${n}`, n: Number(n), red, blue, played: scored(m.alliances) }]
   }).sort((a, b) => a.n - b.n)
 }
 
@@ -62,7 +62,8 @@ export function covered(match, records) {
   // Identity, not spelling: an observation saved under TBA's full key
   // (2026cabb_qm12, from an assignment) covers qm12 too. Prior-event
   // footage of qm12 at another event never covers this event's qm12.
-  for (const r of records ?? []) if (r?.kind === 'observation' && !isExternalEvidence(r) && matchIdentity(r) === matchIdentity({ match_key: match.key })) have.add(Number(r.team_number))
+  const playing = new Set([...(match.red ?? []), ...(match.blue ?? [])].map(Number))
+  for (const r of records ?? []) if ((!playing.size || playing.has(Number(r.team_number))) && r?.kind === 'observation' && !isExternalEvidence(r) && matchIdentity(r) === matchIdentity({ match_key: match.key })) have.add(Number(r.team_number))
   return have
 }
 

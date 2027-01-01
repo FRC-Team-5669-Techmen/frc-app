@@ -12,6 +12,7 @@ import { Link, useParams } from 'react-router-dom'
 import { supabase } from '../supabase'
 import { isSchemaMissing } from '../schemaMissing'
 import { writeVia } from '../writeVia'
+import { playedQual } from './results'
 import { createScoutingStore } from './storage'
 import { loadScoutingEvent } from './client'
 import { projectRecords } from './projection'
@@ -120,7 +121,6 @@ function Board({ uid, eventId }) {
   const linked = useEventFeed(data?.event, settings.event_key || importedMapKey(confirmed) || '', { detail: true })
   const eventKey = linked.key
   const liveMatches = useMemo(() => feedResults(linked.feed, linked.key), [linked.feed, linked.key])
-  // The saved pull is used while it is at least as far along as the live feed.
   const results = latestResults(liveMatches, state.matches)
   const ourTeam = Number(settings.our_team) || OUR_TEAM
   useEffect(() => { if (!keyDraft && eventKey) setKeyDraft(eventKey) }, [eventKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -218,7 +218,7 @@ function Board({ uid, eventId }) {
       const compact = compactMatches(r.data?.matches ?? [])
       await saveSection('matches', { event_key: eventKey, fetched_at: r.data?.fetched_at ?? new Date().toISOString(), source: 'tba',
         teams: teamsIn.map(t => ({ n: t.team_number, name: t.payload?.name ?? '', ...(typeof t.payload?.epa === 'number' ? { epa: t.payload.epa } : {}) })), matches: compact })
-      const played = compact.filter(m => m.level === 'qm' && m.red.score !== null).length
+      const played = compact.filter(playedQual).length
       if (!quiet) setNotice(`Results pulled: ${teamsIn.length} teams, ${played} qualification matches played.`)
     } catch (e) { if (!quiet) setError(`Could not pull results. ${errorText(e)}`) }
     finally { setBusy('') }
@@ -249,7 +249,7 @@ function Board({ uid, eventId }) {
   })
 
   if (!data && !board) return <main className="pk-wrap"><p role="status">Opening the pick board…</p></main>
-  const played = matches.filter(m => m.level === 'qm' && m.red?.score != null).length
+  const played = matches.filter(playedQual).length
   const title = data?.event?.title || 'Event'
   const dataLine = played ? `TBA results: ${played} matches · ${ago(results?.fetched_at)}` : prior ? `2026 season numbers · no matches yet` : linked.error ? `No results: ${linked.error}` : 'No results yet'
 
@@ -361,7 +361,7 @@ function TeamDetail({ row, confirmed, override, manager, busy, autoRank, odds, l
     <dl className="pk-facts">
       <div><dt>Points a match</dt><dd>{fmt(row.points)}</dd></div>
       <div><dt>FUEL</dt><dd>{fmt(row.fuel)}</dd></div>
-      <div><dt>Climb</dt><dd>{fmt(row.tower)}{typeof d?.climbs === 'number' ? ` · ${d.climbs}/${d.matches}` : ''}</dd></div>
+      <div><dt>Climb</dt><dd>{fmt(row.tower)}{typeof d?.climbs === 'number' ? ` · ${d.climbs}/${d.towerMatches ?? d.matches}` : ''}</dd></div>
       <div><dt>Season 2026</dt><dd>{fmt(d?.priorTotal)}</dd></div>
       <div><dt>Breakdowns</dt><dd>{row.signals.troubleN ? `${row.signals.troubleBad} of ${row.signals.troubleN}` : '--'}</dd></div>
       <div><dt>Defense</dt><dd>{typeof row.signals.defense === 'number' ? `${fmt(row.signals.defense * 5)}/5` : '--'}</dd></div>

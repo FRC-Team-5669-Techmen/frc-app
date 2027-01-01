@@ -211,6 +211,7 @@ export function winChance(ours, theirs, sigma) {
 export function freshness(at, now, { liveMs = 2 * MIN, staleMs = 15 * MIN } = {}) {
   const t = typeof at === 'number' ? at : Date.parse(at ?? '')
   if (!finite(t)) return { level: 'none', ageMs: null, text: 'No data yet' }
+  if (t > now + MIN) return { level: 'none', ageMs: null, text: 'Age unknown (check clock)' }
   const age = Math.max(0, now - t)
   const s = Math.round(age / 1000), m = Math.round(age / MIN), h = Math.round(age / (60 * MIN))
   const text = s < 45 ? 'just now' : m < 60 ? `${m} min ago` : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`
