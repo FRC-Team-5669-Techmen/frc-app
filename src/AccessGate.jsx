@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
+import { visiblePoll } from './visiblePoll'
 import './AccessGate.css'
 import AccountTransfer from './AccountTransfer'
 import { isSchemaMissing } from './schemaMissing'
@@ -45,6 +46,18 @@ export default function AccessGate({ session }) {
     })
     return () => { active = false }
   }, [])
+
+  // Approval can land while the requester stays here, with no new auth
+  // event. Go back through claim_profile and the normal application gate.
+  useEffect(() => {
+    if (mode !== 'submitted' && mode !== 'pending') return
+    let active = true
+    const stop = visiblePoll(async () => {
+      const { data } = await supabase.rpc('my_access_request_status')
+      if (active && data === 'approved') window.location.reload()
+    }, 15000)
+    return () => { active = false; stop() }
+  }, [mode])
 
   async function submit(e) {
     e.preventDefault()
