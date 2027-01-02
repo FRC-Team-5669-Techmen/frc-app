@@ -84,6 +84,7 @@ function Sheet() {
   }, [])
   if (state === 'loading') return <div className="st-wrap"><p className="st-muted">Loading…</p></div>
   if (state === 'missing') return <div className="st-wrap"><h1 className="st-title">Emergency information</h1><p className="st-muted">Not set up yet. It starts when migration 0017 is pasted.</p></div>
+  if (state === 'error') return <div className="st-wrap"><h1 className="st-title">Emergency information</h1><p className="st-error" role="alert">Emergency information could not load. Reload to try again.</p></div>
   const missing = rows.filter((r) => !r.contact1).length
   return (
     <div className="st-wrap st-wide">

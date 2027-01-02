@@ -87,6 +87,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
   const uid = session.user.id
   const myEmail = normEmail(session.user.email)
 
+  const [loadFailed, setLoadFailed] = useState(false)
   const [tasks, setTasks]     = useState(null)
   const [reqMap, setReqMap]   = useState({})        // task_id -> [skill_id]
   const [skills, setSkills]   = useState({})        // skill_id -> { name, safety_critical }
@@ -128,7 +129,8 @@ export default function JobsPage({ session, hasRole = () => false }) {
       supabase.from('profiles').select('subteams, disciplines').eq('id', uid).single(),
       pagedRead(() => supabase.from('task_idea_cert_requirements').select(JOB_CERT_REQ_SELECT), 'task_id'),
     ])
-    if (tRes.error) { setError(tRes.error.message); setTasks([]); return }
+    setLoadFailed(!!(tRes.error || tcRes.error))
+    if (tRes.error || tcRes.error) { setTasks([]); return }
 
     const cm = {}
     for (const c of tcRes.data ?? []) (cm[c.task_id] ??= []).push(c)
@@ -457,7 +459,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
 
   // ── Render ──
   if (tasks === null) {
-    return <div className="jobs-loading"><div className="jobs-spinner" /></div>
+    return <div className="jobs-loading"><div className="jobs-spinner" role="status" aria-label="Loading jobs" /></div>
   }
 
   // ── "For you" relevance ──
@@ -706,7 +708,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
         )}
 
         {/* ── Browse: search + sort ── */}
-        {tasks.length === 0 && <p className="jobs-empty">No jobs posted yet.</p>}
+        {loadFailed ? <p className="jobs-error" role="alert">Jobs could not load. <button className="jobs-btn" onClick={load}>Retry</button></p> : tasks.length === 0 && <p className="jobs-empty">No jobs posted yet.</p>}
 
         {tasks.length > 0 && (
           <div className="jobs-toolbar">

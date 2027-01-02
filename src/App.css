@@ -74,7 +74,7 @@ p {
   .squad-select, .ar-invite-email, .ar-select, .ap-input, .sa-input, .roster-domain-input,
   .roster-search, .status-select, .fbp-input, .an-input, .ms-head select, .mh-modal-input,
   .mha-input, .sch-input, .rp-input, .ma-input, .jobs-input, .gate-input, .squad-input, .sop-input,
-  .roster-holder-add select {
+  .ph-link-search, .ph-link-select, .ph-link-note, .roster-holder-add select {
     font-size: 16px !important;
   }
 }

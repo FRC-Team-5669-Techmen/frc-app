@@ -74,7 +74,7 @@ export default function MyHoursPage({ session }) {
 
   if (loadFailed) return <div className="mh-loading" role="alert">Hours could not load. Reload to try again.</div>
   if (!model) {
-    return <div className="mh-loading"><div className="mh-spinner" /></div>
+    return <div className="mh-loading"><div className="mh-spinner" role="status" aria-label="Loading your hours" /></div>
   }
 
   const { allTime, cards, grandTotal, trend, goalProgress, recent, pendingCount, pendingMs } = model

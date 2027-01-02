@@ -150,7 +150,7 @@ export default function ParentHomePage({ session }) {
 
   if (failed && !data) return <div className="ph-wrap ph-loading" role="alert">Could not load attendance. Retrying…</div>
   if (data === null) {
-    return <div className="ph-wrap ph-loading"><div className="ph-spinner" /></div>
+    return <div className="ph-wrap ph-loading"><div className="ph-spinner" role="status" aria-label="Loading family dashboard" /></div>
   }
 
   const { students, team } = data
@@ -260,6 +260,7 @@ export default function ParentHomePage({ session }) {
           <form className="ph-link-form" onSubmit={submitLink}>
             <input
               className="ph-link-search"
+              aria-label="Search students"
               type="search"
               placeholder="Search students…"
               value={q}
@@ -267,6 +268,7 @@ export default function ParentHomePage({ session }) {
             />
             <select
               className="ph-link-select"
+              aria-label="Select a student"
               value={pick}
               onChange={e => setPick(e.target.value)}
             >
@@ -277,6 +279,7 @@ export default function ParentHomePage({ session }) {
             </select>
             <input
               className="ph-link-note"
+              aria-label="Note (optional)"
               type="text"
               placeholder="Note (optional)"
               value={note}

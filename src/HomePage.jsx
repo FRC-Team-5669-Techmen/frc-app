@@ -260,7 +260,7 @@ export default function HomePage({ session, hasRole = () => false }) {
   }
 
   if (allEvents === null) {
-    return <div className="home-loading"><div className="home-spinner" /></div>
+    return <div className="home-loading"><div className="home-spinner" role="status" aria-label="Loading Home" /></div>
   }
 
   // ── YOU: the shared rule (attendanceState), the same one the tag reads ──

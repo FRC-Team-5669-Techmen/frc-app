@@ -521,7 +521,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
   if (missed === null || entries === null || cutoff === null || corrections === null || loggedCorrections === null) {
     return (
       <div className="vh-wrap">
-        <div className="vh-loading"><div className="vh-spinner" /></div>
+        <div className="vh-loading"><div className="vh-spinner" role="status" aria-label="Loading hours for review" /></div>
       </div>
     )
   }
@@ -786,7 +786,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
             />
           </div>
         ) : anomalies === null ? (
-          <div className="vh-loading"><div className="vh-spinner" /></div>
+          <div className="vh-loading"><div className="vh-spinner" role="status" aria-label="Loading hours for review" /></div>
         ) : failed.anomalies ? <p role="alert">Anomalies could not load. Reload to try again.</p> : anomalies.length === 0 ? (
           <div className="vh-empty">
             <span className="vh-empty-mark">✓</span>

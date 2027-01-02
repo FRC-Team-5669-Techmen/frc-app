@@ -77,6 +77,7 @@ export default function MySchedulePage({ session }) {
   const mineCount = days.reduce((n, d) => n + d.items.filter((it) => it.kind !== 'team').length, 0)
 
   if (comps === null) return <main className="ms-wrap"><p role="status">Loading your schedule…</p></main>
+  if (!comp && error) return <main className="ms-wrap"><h1>My schedule</h1><p className="ms-error" role="alert">Competitions could not load. Reload to try again.</p></main>
   if (!comp) return <main className="ms-wrap"><h1>My schedule</h1><p className="ms-help">No competition in the next two weeks. Your stations show here once a competition is on the calendar.</p></main>
 
   return <main className="ms-wrap" data-my-schedule>

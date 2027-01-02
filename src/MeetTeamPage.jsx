@@ -47,13 +47,13 @@ function MeetTeamIndex() {
   useEffect(() => {
     const since = new Date(Date.now() - 60 * 864e5).toISOString()
     pagedRead(() => supabase.from('events').select('id, title, starts_at, ends_at, kind').eq('kind', 'competition').gte('ends_at', since).order('starts_at'))
-      .then((r) => setEvents(r.error ? [] : (r.data ?? [])))
+      .then((r) => setEvents(r.error ? false : (r.data ?? [])))
   }, [])
   return (
     <Shell>
       <header className="mt-head"><span className="mt-eyebrow">Meet a team</span><h1 className="mt-title">Pick a competition</h1>
         <p className="mt-sub">At every competition, each of us talks to another team and logs what they do well.</p></header>
-      {!events ? <p className="mt-muted" role="status">Loading…</p> : !events.length ? <div className="mt-empty"><h2>No competitions yet</h2><p>They show up here once they are on the schedule.</p></div> : (
+      {events === false ? <p className="mt-error" role="alert">Competitions could not load. Reload to try again.</p> : !events ? <p className="mt-muted" role="status">Loading…</p> : !events.length ? <div className="mt-empty"><h2>No competitions yet</h2><p>They show up here once they are on the schedule.</p></div> : (
         <ul className="mt-events">{events.map((e) => (
           <li key={e.id}><Link to={`/meet/${e.id}`} className="mt-event"><b>{e.title}</b><span className="hud-mono">{DAY_FMT(String(e.starts_at).slice(0, 10))}</span></Link></li>))}</ul>
       )}

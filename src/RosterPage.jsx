@@ -302,7 +302,7 @@ export default function RosterPage() {
   if (loadError) return <div className="roster-wrap"><p className="roster-page-error" role="alert">Could not load members. Reload to try again.</p></div>
 
   if (members === null) {
-    return <div className="roster-loading"><div className="roster-spinner" /></div>
+    return <div className="roster-loading"><div className="roster-spinner" role="status" aria-label="Loading roster" /></div>
   }
 
   if (denied) {

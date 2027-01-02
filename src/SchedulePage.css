@@ -545,7 +545,7 @@
   padding: 0.3rem;
 }
 .sch-cell:hover { border-color: var(--gold-dim); }
-.sch-cell.out { opacity: 0.4; }
+.sch-cell.out { background: var(--bg); }
 .sch-cell.today { border-color: var(--gold); }
 .sch-cell.sel { border-color: var(--gold); background: var(--gold-a08); }
 .sch-cell-date { font-family: var(--font-mono); font-size: 0.72rem; color: var(--steel); }

@@ -236,7 +236,7 @@
   border-radius: var(--radius);
   background: var(--surface-2);
   border: 1px solid var(--border-strong);
-  color: var(--steel);
+  color: var(--text);
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 700;
@@ -246,7 +246,7 @@
 .squad-count-short {
   background: var(--fault-a10);
   border-color: var(--fault);
-  color: var(--fault);
+  color: var(--text);
 }
 
 .squad-card-desc {
@@ -335,7 +335,7 @@
   cursor: pointer;
 }
 
-.squad-assign-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.squad-assign-btn:disabled { opacity: 0.8; cursor: not-allowed; }
 
 .squad-card-actions {
   display: flex;

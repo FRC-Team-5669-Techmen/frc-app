@@ -202,7 +202,7 @@ export default function LogHoursPage({ session }) {
         <section className="lh-history" aria-label="My entries">
         {/* ── Entry list ── */}
         {entries === null && (
-          <div className="lh-loading"><div className="lh-spinner" /></div>
+          <div className="lh-loading"><div className="lh-spinner" role="status" aria-label="Loading logged hours" /></div>
         )}
 
         {entries !== null && <p className="lh-section-heading">My entries</p>}

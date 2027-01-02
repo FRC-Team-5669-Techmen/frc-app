@@ -325,7 +325,7 @@ export default function SchedulePage({ session, hasRole }) {
 
   if (events === null) {
     if (readError) return <div className="sch-wrap"><p className="sch-error" role="alert">{readError}</p></div>
-    return <div className="sch-wrap sch-loading"><div className="sch-spinner" /></div>
+    return <div className="sch-wrap sch-loading"><div className="sch-spinner" role="status" aria-label="Loading schedule" /></div>
   }
 
   const now = new Date()

@@ -28,7 +28,7 @@
     padding-inline: var(--page-gap); padding-top: 1.75rem;
   }
   /* One horizontal navigation row, aligned with the working area. */
-  :root .navbar-shell { max-width: var(--page-width); padding-inline: var(--page-gap); height: 4.25rem; gap: 0.75rem; }
+  :root .navbar-shell { max-width: var(--page-width); padding-inline: var(--page-gap); min-height: 4.25rem; height: auto; flex-wrap: wrap; gap: 0.75rem; }
   :root .navbar-brand { margin-right: 0.5rem; }
   :root .navbar-links { flex: 1 1 auto; justify-content: center; flex-wrap: nowrap; }
   :root .navbar-links .nav-link { padding-inline: clamp(0.6rem, 1vw, 1rem); }
@@ -223,4 +223,18 @@
   :root .hub-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   :root .hub-grid-robot { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   :root .ic-section[data-testid="ic-mine"] .ic-holders { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Keep compact actions large enough to hit, including in a row of siblings. */
+:root :is(.squad-link-btn, .squad-holder-x, .squad-add-btn, .vh-btn, .ap-row-resend,
+  .sa-mini, .sa-btn, .sa-tab, .st-link, .pb-name, .rp-tab, .sop-link, .roster-holder-remove,
+  .roster-domain-remove, .fbp-tab, .ic-verify) {
+  min-width: 44px;
+  min-height: 44px;
+}
+:root :is(.ic-verify, .ph-certs-none, .st-table td a) {
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
 }

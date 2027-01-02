@@ -429,7 +429,7 @@ export default function HoursBoard({ hasRole = () => false }) {
 
   if (loadFailed) return <div className="board-loading" role="alert">Hours could not load. Reload to try again.</div>
   if (!rows) {
-    return <div className="board-loading"><div className="board-spinner" /></div>
+    return <div className="board-loading"><div className="board-spinner" role="status" aria-label="Loading team hours" /></div>
   }
 
   const sorted = [...rows].sort((a, b) => {
