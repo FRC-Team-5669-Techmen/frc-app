@@ -31,7 +31,7 @@ export default function MemberPage({ session, hasRole }) {
   }, [id])
 
   if (!member) {
-    return <div className="mp-loading"><div className="mp-spinner" /></div>
+    return <div className="mp-loading"><div className="mp-spinner" role="status" aria-label="Loading member" /></div>
   }
 
   const name     = displayName(member)

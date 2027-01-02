@@ -124,7 +124,7 @@ export default function ReportsPage({ session, hasRole = () => false }) {
     return <div className="rp-wrap"><div className="rp-denied">Reports could not load ({loadError}). Nothing is shown, because a partial ledger prints wrong totals. Reload to try again.</div></div>
   }
   if (!rows || !events || !profiles) {
-    return <div className="rp-wrap"><div className="rp-loading"><div className="rp-spinner" /></div></div>
+    return <div className="rp-wrap"><div className="rp-loading"><div className="rp-spinner" role="status" aria-label="Loading reports" /></div></div>
   }
 
   const generatedAt = new Date().toLocaleString()

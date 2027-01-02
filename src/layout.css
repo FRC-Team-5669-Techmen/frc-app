@@ -228,13 +228,14 @@
 /* Keep compact actions large enough to hit, including in a row of siblings. */
 :root :is(.squad-link-btn, .squad-holder-x, .squad-add-btn, .vh-btn, .ap-row-resend,
   .sa-mini, .sa-btn, .sa-tab, .st-link, .pb-name, .rp-tab, .sop-link, .roster-holder-remove,
-  .roster-domain-remove, .fbp-tab, .ic-verify) {
+  .roster-domain-remove, .fbp-tab, .roster-member-head, .rp-btn, .theme-switch-opt, .rd-queue-list-head) {
   min-width: 44px;
   min-height: 44px;
 }
-:root :is(.ic-verify, .ph-certs-none, .st-table td a) {
+:root :is(.ic-verify, .ph-certs-none, .st-table td a, .row-check-target) {
   display: inline-flex;
   align-items: center;
   min-width: 44px;
   min-height: 44px;
 }
+.row-check-target { flex-shrink: 0; justify-content: center; cursor: pointer; }

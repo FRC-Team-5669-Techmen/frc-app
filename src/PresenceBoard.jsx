@@ -92,7 +92,7 @@ export default function PresenceBoard({ hasRole } = {}) {
     // trying and replaces this with the board once a read answers.
     return (
       <div className="pb-wrap pb-loading">
-        {error ? <p className="pb-error">{error}</p> : <div className="pb-spinner" />}
+        {error ? <p className="pb-error">{error}</p> : <div className="pb-spinner" role="status" aria-label="Loading presence" />}
       </div>
     )
   }

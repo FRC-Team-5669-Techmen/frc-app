@@ -900,14 +900,16 @@ export default function VerifyHoursPage({ session, hasRole }) {
                 <div key={a.key} className="vh-card vh-anom-card">
                   <div className="vh-card-top">
                     {inline && (
-                      <input
-                        className="vh-anom-select"
-                        type="checkbox"
-                        checked={selected.has(a.key)}
-                        onChange={() => toggleSelect(a.key)}
-                        disabled={running}
-                        aria-label={`Select ${displayName(a.member)} ${meta.short}`}
-                      />
+                      <label className="row-check-target">
+                        <input
+                          className="vh-anom-select"
+                          type="checkbox"
+                          checked={selected.has(a.key)}
+                          onChange={() => toggleSelect(a.key)}
+                          disabled={running}
+                          aria-label={`Select ${displayName(a.member)} ${meta.short}`}
+                        />
+                      </label>
                     )}
                     <span className="vh-member-name">{displayName(a.member)}</span>
                     <span className="vh-anom-kind" style={{ color: meta.color, borderColor: meta.color }}>{meta.short}</span>

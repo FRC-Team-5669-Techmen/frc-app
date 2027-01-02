@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
+import { isDropped } from './readRetry.js'
 import { writeVia } from './writeVia'
 import { Link } from 'react-router-dom'
 import NotificationsPanel from './NotificationsPanel'
@@ -40,7 +41,7 @@ export default function ProfilePage({ session, hasRole = () => false }) {
         .select('full_name, avatar_url, nickname, bio, shirt_size, subteams, disciplines, grad_year')
         .eq('id', session.user.id)
         .single()
-      if (qErr) { setLoadError(qErr.message); return }
+      if (qErr) { setLoadError(isDropped(qErr) ? 'Profile could not load. Reload when you have a signal.' : qErr.message); return }
       if (!data) { setLoadError('Profile row not found.'); return }
 
       let { avatar_url } = data
@@ -138,14 +139,14 @@ export default function ProfilePage({ session, hasRole = () => false }) {
     return (
       <div className="profile-wrap">
         <div className="profile-body">
-          <p className="profile-error" style={{ marginTop: '1.5rem' }}>{loadError}</p>
+          <p className="profile-error" role="alert" style={{ marginTop: '1.5rem' }}>{loadError}</p>
         </div>
       </div>
     )
   }
 
   if (!profile) {
-    return <div className="profile-loading"><div className="profile-spinner" /></div>
+    return <div className="profile-loading"><div className="profile-spinner" role="status" aria-label="Loading profile" /></div>
   }
 
   const headerName = displayName({ ...profile, email: session.user.email })

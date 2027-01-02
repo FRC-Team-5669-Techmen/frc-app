@@ -145,7 +145,7 @@ export default function AccessRequestsPage({ hasRole }) {
   }
 
   if (requests === null) {
-    return <div className="ar-wrap ar-loading"><div className="ar-spinner" /></div>
+    return <div className="ar-wrap ar-loading"><div className="ar-spinner" role="status" aria-label="Loading access requests" /></div>
   }
 
   return (

@@ -21,16 +21,23 @@ export default function EmergencyInfoPage({ session, hasRole = () => false }) {
   return <ParentPick uid={session?.user?.id} />
 }
 
+function ReadFailed() {
+  return <div className="st-wrap"><h1 className="st-title">Emergency information</h1><p className="st-error" role="alert">Emergency information could not load. Reload to try again.</p></div>
+}
+
 function ParentPick({ uid }) {
   const [kids, setKids] = useState(null)
   useEffect(() => {
     (async () => {
-      const { data: links } = await pagedRead(() => supabase.from('guardian_links').select('student_id', { count: 'exact' }).eq('parent_id', uid), 'parent_id', 'student_id')
+      const { data: links, error } = await pagedRead(() => supabase.from('guardian_links').select('student_id', { count: 'exact' }).eq('parent_id', uid), 'parent_id', 'student_id')
+      if (error) { setKids(false); return }
       const ids = (links ?? []).map((l) => l.student_id)
-      const { data: profs } = ids.length ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids)) : { data: [] }
+      const { data: profs, error: profileError } = ids.length ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids)) : { data: [] }
+      if (profileError) { setKids(false); return }
       setKids((profs ?? []).map((p) => ({ student_id: p.id, profiles: p })))
     })()
   }, [uid])
+  if (kids === false) return <ReadFailed />
   if (!kids) return <div className="st-wrap"><p className="st-muted">Loading…</p></div>
   return (
     <div className="st-wrap">
@@ -54,6 +61,7 @@ function EditOne({ member }) {
     setRow(data); setState('ok')
   }, [member])
   useEffect(() => { load() }, [load])
+  if (state === 'error') return <ReadFailed />
   if (state === 'loading') return <div className="st-wrap"><p className="st-muted">Loading…</p></div>
   if (state === 'missing') return <div className="st-wrap"><h1 className="st-title">Emergency information</h1><p className="st-muted">Not set up yet.</p></div>
   return (
@@ -84,7 +92,7 @@ function Sheet() {
   }, [])
   if (state === 'loading') return <div className="st-wrap"><p className="st-muted">Loading…</p></div>
   if (state === 'missing') return <div className="st-wrap"><h1 className="st-title">Emergency information</h1><p className="st-muted">Not set up yet. It starts when migration 0017 is pasted.</p></div>
-  if (state === 'error') return <div className="st-wrap"><h1 className="st-title">Emergency information</h1><p className="st-error" role="alert">Emergency information could not load. Reload to try again.</p></div>
+  if (state === 'error') return <ReadFailed />
   const missing = rows.filter((r) => !r.contact1).length
   return (
     <div className="st-wrap st-wide">

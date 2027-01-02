@@ -124,3 +124,5 @@ None of these touch the live project. Whether 0018 is applied is answered only b
 ## Sign-out session integrity (0046, codex-frc-direction)
 
 The existing approve_signout tool still previews and confirms through the same RPC. Its description now states that approval applies to the requested session; an obsolete request is withdrawn without closing newer hours. The generated switch_to_fll entry is staff-only with a work note; students finish the normal build sign-out approval, then scan for FLL. There is no new tool or authorization model.
+
+For totals and lookups that need every row, use `complete: true` on the backend selection. The caller's client and filters are preserved across ordered pages. A selection with an explicit preview limit keeps that limit. Only set-returning read functions may be paged. See `tests/season-connector.test.js`.

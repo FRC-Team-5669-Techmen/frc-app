@@ -36,3 +36,10 @@ It reports standing `claude/**` branches, `main` against `integration` in both d
 - **`chromium.executablePath()` points at a build this container does not have.** playwright-core 1.62.1 wants build 1234; the image ships 1194, under a differently-named directory. The resolution chain in `tools/browser-verify/browser.mjs` is load-bearing, and upgrading playwright-core would make it worse, not better — the download it would then want is not reachable.
 
 - **`shoot.mjs --theme light|dark|system`** (ledger 0019) stores that choice under `techmen:theme` before every page load, so the page is painted exactly as for a person who picked it; it refuses a shot whose `<html data-theme>` does not match, and the file name and `shots.json` carry the theme. Use a free `--port` when another checkout's fixture server holds 5401.
+
+## Full season and phone checks
+
+- `node tools/e2e/season-data.mjs` prints the size of the synthetic season. `node tools/e2e/season-full.mjs` installs it in a fresh fixture and checks the screens with a silent 1,000-row cap.
+- `node tools/sql-harness/run.mjs --tests none --node tools/sql-harness/season-full.mjs` uses a disposable local database. RPC timings print per function. Check the outcome column before interpreting a time.
+- `node tools/e2e/season-phone.mjs` writes local `artifacts/season/phone.jsonl` with layout, accessibility names, text contrast, field focus and four states per route. Use `--roles student --routes /dashboard,/jobs --widths 375` for a slice or add `--medical` for a medical edit. Redirects are included. The exit status covers the regression checks listed in `record`. Review the other measurements separately.
+- `node tools/e2e/season-taps.mjs` taps through ten tasks from a fresh student Home. Add `--keys` to use only the keyboard.

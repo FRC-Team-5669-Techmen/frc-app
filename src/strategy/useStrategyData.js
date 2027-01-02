@@ -48,7 +48,11 @@ export function useStrategyData(uid, eventId) {
         if (snap.error && !snap.offline && !snap.missing) setError(snap.error.message || String(snap.error))
       } catch (e) { if (alive.current) setError(e?.message || String(e)) }
     })()
-    supabase.rpc('scouting_pick_board_get', { p_event: eventId }).then(r => { if (alive.current && !r.error) setBoard(r.data) })
+    supabase.rpc('scouting_pick_board_get', { p_event: eventId }).then(r => {
+      if (!alive.current) return
+      if (r.error && !isSchemaMissing(r.error)) setError('The match schedule could not refresh. Reload to try again.')
+      else setBoard(r.data)
+    })
     return () => { alive.current = false; store?.close?.() }
   }, [uid, eventId])
 

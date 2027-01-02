@@ -11,6 +11,7 @@ const option = (k, fallback) => flag(args, k, fallback)
 const out = ensureDir(option('out', 'artifacts/season')) + '/phone.jsonl'
 writeFileSync(out, '')
 const routes = ROUTES.filter(r => r.group !== 'dev' && (!option('routes', '') || option('routes', '').split(',').includes(r.path)))
+if (option('medical', false)) routes.push({ path: 'medical edit', url: '/emergency-info?member=' + IDS.student })
 const roles = option('roles', 'student,lead,mentor,admin,parent').split(',')
 const server = await startFixtureServer({ port: Number(option('port', 5459)) })
 const browser = await launchBrowser()
@@ -23,11 +24,16 @@ function record(row) {
   check(row.ax?.some(([, name]) => !name), 'missing accessible name')
   check(row.width === 375 && row.zoomInputs?.length, 'zoom risk')
   check(row.width === 1440 && row.route === '/dashboard' && row.overflow > 0, 'navigation overflows')
+  check(row.covered?.length, 'field out of view')
   check(row.states?.loading.spinners, 'unannounced loading')
-  check(row.small?.some(([el]) => /^(button\.(squad-link-btn|squad-holder-x|vh-btn|ap-row-resend|sa-mini)|a\.ic-verify)$/.test(el)), 'short action')
+  check(row.small?.some(([el]) => /^(button\.(squad-link-btn|squad-holder-x|vh-btn|ap-row-resend|sa-mini|roster-member-head|rp-btn|theme-switch-opt)|input\.(vh-anom-select|fbp-check)|a\.(ic-verify|rd-queue-list-head))$/.test(el)), 'short action')
   check(row.dim?.some(([el]) => ['span.squad-count','span.stg-plan'].includes(el)), 'contrast under 4.5')
   if (row.states) for (const mode of ['offline', 'refused']) {
     const { queries, copy } = row.states[mode]
+    check(row.route === 'medical edit' && queries.includes('member_medical') && !/could not load/i.test(copy), 'blank medical form after error')
+    check(queries.includes('guardian_links') && /No student is linked/.test(copy), 'link read looks empty')
+    check(queries.includes('scouting_pick_board_get') && /No schedule with|is not in .* on the schedule|No results yet/.test(copy), 'scouting read looks empty')
+    check(['/standing','/profile'].includes(row.route) && /TypeError: Failed to fetch/.test(copy), 'raw network error')
     check(queries.length && /No competitions? (in the next|yet)|No jobs posted yet|All caught up/.test(copy), mode + ' looks empty')
   }
   appendFileSync(out, JSON.stringify(row) + '\n')
@@ -153,7 +159,7 @@ async function visit(page, url, mode) {
 }
 const snapshot = () => {
   const el = document.querySelector('[data-tour=feature-page],main') || document.body
-  return { spinners: el.querySelectorAll(':is(.home-spinner,.ph-spinner,.jobs-spinner,.mh-spinner,.board-spinner,.vh-spinner,.lh-spinner,.sch-spinner,.roster-spinner):not([role=status])').length,
+  return { spinners: el.querySelectorAll(':is(.home-spinner,.ph-spinner,.jobs-spinner,.mh-spinner,.board-spinner,.vh-spinner,.lh-spinner,.sch-spinner,.roster-spinner,.profile-spinner,.rp-spinner,.rd-spinner,.squad-spinner,.mp-spinner,.pb-spinner,.ar-spinner):not([role=status])').length,
     copy: el.innerText.slice(0, 2400), queries: [...new Set(window.injected)],
     alerts: [...el.querySelectorAll('[role=alert],[role=status]')].map(n => n.innerText || n.getAttribute('aria-label')) }
 }
@@ -196,11 +202,21 @@ async function walk(role, width) {
         const covered = []
         if (width === 375 && t.editable && theme === 'dark') {
           await page.setViewportSize({ width, height: 440 })
-          covered.push(...await page.evaluate(() => window.fields.flatMap(e => {
-            e.focus()
-            const b = e.getBoundingClientRect()
-            return b.bottom > innerHeight || b.top < 0 || document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2) !== e ? [e.className] : []
-          })))
+          covered.push(...await page.evaluate(async () => {
+            const missed = []
+            for (const e of window.fields) {
+              if (e.disabled || !e.offsetWidth) continue
+              e.focus()
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
+              const b = e.getBoundingClientRect()
+              const v = visualViewport
+              const middle = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
+              if (b.bottom > v.offsetTop + v.height + 1 || b.top < v.offsetTop - 1 || middle !== e) {
+                missed.push([e.className || e.type, Math.round(b.top), Math.round(b.bottom), Math.round(v.height)])
+              }
+            }
+            return missed
+          }))
           await page.setViewportSize({ width, height: 812 })
         }
         record({ ...base, scale, theme, ...m, ...t, ax, focus, covered, dim, errors })

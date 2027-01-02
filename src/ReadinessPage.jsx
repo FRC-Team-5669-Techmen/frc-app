@@ -31,7 +31,7 @@ export default function ReadinessPage({ hasRole = () => false }) {
   }
 
   if (loading && !data) {
-    return <div className="rd-loading"><div className="rd-spinner" /></div>
+    return <div className="rd-loading"><div className="rd-spinner" role="status" aria-label="Loading readiness" /></div>
   }
 
   if (error && !data) {

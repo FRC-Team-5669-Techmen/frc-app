@@ -2,6 +2,7 @@
 // not opening the app, scrolling or characters typed. Each starts on Home.
 import { launchBrowser, newContext, startFixtureServer, viewportFor, waitForFixture } from './lib.mjs'
 
+const keyboard = process.argv.includes('--keys')
 const server = await startFixtureServer({ port: 5461 })
 const browser = await launchBrowser()
 const tasks = [
@@ -17,7 +18,7 @@ const tasks = [
   ['Check certificates', ['a[href="/certifications"].mb-tile'], '.ic-title'],
 ]
 try {
-  for (const [goal, steps, endpoint] of tasks.filter(([goal]) => !process.argv[2] || goal.includes(process.argv[2]))) {
+  for (const [goal, steps, endpoint] of tasks) {
     const { context } = await newContext(browser, viewportFor(375))
     await context.clock.setFixedTime(new Date('2027-04-15T23:30:00Z'))
     const page = await context.newPage()
@@ -26,16 +27,28 @@ try {
       await page.goto(server.origin + '/dashboard?__fx=persona:student,mig:all,latency:0,reset')
       await waitForFixture(page)
       await page.locator('.mb-status').waitFor()
+      let tabs = 0
       for (const step of steps) {
         const [selector, text] = Array.isArray(step) ? step : [step]
         const el = page.locator(selector).first()
-        await el.tap()
-        if (text) await el.fill(text)
+        if (keyboard) {
+          await el.waitFor()
+          for (let i = 0; !await el.evaluate(e => e === document.activeElement); i++) {
+            if (i >= 120) throw Error('Tab did not reach ' + selector)
+            await page.keyboard.press('Tab')
+            tabs++
+          }
+          if (text) await page.keyboard.type(text)
+          else await page.keyboard.press(await el.evaluate(e => e.type === 'checkbox') ? 'Space' : 'Enter')
+        } else {
+          await el.tap()
+          if (text) await el.fill(text)
+        }
       }
       await page.locator(endpoint).first().waitFor()
-      console.log(goal, steps.length)
+      console.log(goal, keyboard ? tabs + ' tabs' : steps.length + ' taps')
     } catch (err) {
-      console.error(goal, err.message.slice(0, 750))
+      console.error(goal, err.message.slice(0, 200))
       process.exitCode = 1
     } finally { await context.close() }
   }

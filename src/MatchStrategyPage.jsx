@@ -108,7 +108,7 @@ function ListView({ d, eventId, online }) {
       </header>
       <Notes d={d} online={online} />
       {d.loading && <p className="stg-help">Loading…</p>}
-      {!d.loading && !outlook.list.length && (
+      {!d.loading && !d.error && !outlook.list.length && (
         <p className="stg-note" data-strategy-empty>No schedule with {d.ourTeam} yet. It appears here once The Blue Alliance posts the qualification schedule.</p>
       )}
       {next && <NextUp o={next} eventId={eventId} plan={plans.get(next.key)} />}
@@ -315,7 +315,7 @@ function MatchView({ d, uid, eventId, matchKey, entry, online }) {
       <main className="stg-wrap" data-strategy-match={matchKey}>
         <header className="stg-top"><Link className="stg-back" to={`/strategy/${eventId}`}>← Our matches</Link><h1>{matchLabel(matchKey)}</h1></header>
         <Notes d={d} online={online} />
-        <p className="stg-note">{d.loading ? 'Loading…' : `${d.ourTeam} is not in ${matchLabel(matchKey)} on the schedule we have.`}</p>
+        {!d.error && <p className="stg-note">{d.loading ? 'Loading…' : `${d.ourTeam} is not in ${matchLabel(matchKey)} on the schedule we have.`}</p>}
       </main>
     )
   }

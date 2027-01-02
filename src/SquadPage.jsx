@@ -119,7 +119,7 @@ export default function SquadPage({ session, hasRole = () => false }) {
     return <div className="squad-wrap"><div className="squad-denied">Staff access only.</div></div>
   }
   if (positions === null) {
-    return <div className="squad-loading"><div className="squad-spinner" /></div>
+    return <div className="squad-loading"><div className="squad-spinner" role="status" aria-label="Loading squad" /></div>
   }
 
   return (

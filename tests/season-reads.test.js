@@ -120,3 +120,22 @@ test('the two single-file Edge deployments and Discord use identical pagination'
       .replace(': () => any', '').replace(': string[]', '').replace(': any[]', '').trim())
   expect(new Set(helpers).size).toBe(1)
 })
+
+test('bulk feedback receipts cover every move and undo without replaying any write', async () => {
+  const changes = ids.map(id => ({ id, previous_status: 'new' }))
+  const send = async values => ({ data: values.slice(0, 1000) })
+  const moved = await reads.collectReceipts(changes, send)
+  expect(moved.data).toEqual(changes)
+  const undone = await reads.collectReceipts(moved.data, send)
+  expect(undone.data).toEqual(changes)
+  let calls = 0
+  const partial = await reads.collectReceipts(changes, batch => ++calls === 1 ? send(batch) : { error: { code: '42501' } })
+  expect(partial.error.code).toBe('42501')
+  expect(partial.data).toEqual(changes.slice(0,1000))
+  expect(calls).toBe(2)
+})
+
+test('losing the approval response cannot prove that nothing changed', async () => {
+  const res = await approveAllLoggedHours({ rpc: async () => ({ error: { message: 'Failed to fetch', code: '' } }) }, ids, 'reviewer')
+  expect(bulkResultText([], res).text).not.toContain('Nothing changed')
+})

@@ -56,6 +56,7 @@ function Board({ uid, eventId }) {
   const localKey = `techmen:pick-board:${eventId}`
   const [data, setData] = useState(null)
   const [board, setBoard] = useState(() => readLocal(localKey))
+  const [boardFailed, setBoardFailed] = useState(false)
   const [missing, setMissing] = useState(false)
   const [manager, setManager] = useState(false)
   const [error, setError] = useState('')
@@ -99,6 +100,7 @@ function Board({ uid, eventId }) {
     if (!navigator.onLine) return
     const r = await supabase.rpc('scouting_pick_board_get', { p_event: eventId })
     if (!alive.current) return
+    setBoardFailed(!!r.error && !isSchemaMissing(r.error))
     if (r.error) { if (isSchemaMissing(r.error)) setMissing(true); return }
     setMissing(false)
     const next = r.data ?? { state: {}, version: 0 }
@@ -251,7 +253,7 @@ function Board({ uid, eventId }) {
   if (!data && !board) return <main className="pk-wrap"><p role="status">Opening the pick board…</p></main>
   const played = matches.filter(m => m.level === 'qm' && m.red?.score != null).length
   const title = data?.event?.title || 'Event'
-  const dataLine = played ? `TBA results: ${played} matches · ${ago(results?.fetched_at)}` : prior ? `2026 season numbers · no matches yet` : linked.error ? `No results: ${linked.error}` : 'No results yet'
+  const dataLine = played ? `TBA results: ${played} matches · ${ago(results?.fetched_at)}` : prior ? `2026 season numbers · no matches yet` : linked.error ? `No results: ${linked.error}` : boardFailed ? 'Results unavailable' : 'No results yet'
 
   return <main className="pk-wrap" data-pick-board data-live={live ? 'yes' : 'no'}>
     <header className="pk-top">
@@ -266,6 +268,7 @@ function Board({ uid, eventId }) {
       </div>
     </header>
     {missing && <p className="pk-note" role="status">The shared board is not set up on the server yet. The ranking below works; marks and live selection need the update.</p>}
+    {boardFailed && <p className="pk-error" role="alert">The shared board could not refresh. Reload to try again.</p>}
     {error && <p className="pk-error" role="alert">{error} <button className="pk-link" onClick={() => setError('')}>Dismiss</button></p>}
     {notice && !error && <p className="pk-notice" role="status">{notice}</p>}
     {manager && !eventKey && <div className="pk-keybar"><label>TBA event key<input value={keyDraft} placeholder="2026cabl" onChange={e => setKeyDraft(e.target.value.trim())} /></label><button className="pk-btn pk-primary" disabled={!/^20\d{2}[a-z0-9]+$/.test(keyDraft)} onClick={() => saveSection('settings', { event_key: keyDraft, our_team: ourTeam, rounds: 3, alliances: 8 }).catch(e => setError(errorText(e)))}>Save key</button><span className="pk-help">The end of the event's address on thebluealliance.com/event/.</span></div>}

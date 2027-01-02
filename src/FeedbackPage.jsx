@@ -1,4 +1,4 @@
-import { pagedRead } from './fetchAllRows.js'
+import { collectReceipts, pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -433,17 +433,18 @@ export default function FeedbackPage({ session, hasRole = () => false }) {
       return
     }
 
-    const { data, error: err } = await supabase.rpc('feedback_set_status', { p_ids: ids, p_status: status })
+    const { data, error: err } = await collectReceipts(ids, batch =>
+      supabase.rpc('feedback_set_status', { p_ids: batch, p_status: status }))
     setBusy(false)
     if (err) {
       if (isMissingFunction(err)) { setRpcMissing(true); setError('Bulk moves are not set up yet: migration 0002 has not been applied.'); return }
-      setError(err.message)
-      return
+      setError(err.message + ' Refresh before moving reports again.')
+      if (!data.length) return
     }
     const changed = data ?? []
     const changedIds = changed.map(c => c.id)
     setRows(prev => applyMove(prev, changedIds, status, { uid, at: new Date().toISOString() }))
-    setNote(moveSummary(status, requested, changedIds))
+    setNote(err ? `Confirmed ${changedIds.length} moves before the error.` : moveSummary(status, requested, changedIds))
     setUndo(undoFrom(status, changed))
     setSelected(prev => prev.filter(id => !changedIds.includes(id)))
   }
@@ -453,15 +454,16 @@ export default function FeedbackPage({ session, hasRole = () => false }) {
     const current = undo
     setUndo(null)
     setBusy(true); setError('')
-    const { data, error: err } = await supabase.rpc('feedback_restore_status', { p_items: current.items, p_from: current.target })
+    const { data, error: err } = await collectReceipts(current.items, batch =>
+      supabase.rpc('feedback_restore_status', { p_items: batch, p_from: current.target }))
     setBusy(false)
     if (err) {
       setError(`${err.message} Some reports may already be back; refresh before moving them again.`)
-      return
+      if (!data.length) return
     }
     const restoredIds = (data ?? []).map(d => d.id)
     setRows(prev => applyRestore(prev, current.items, restoredIds))
-    setNote(undoSummary(current, restoredIds, rows))
+    setNote(err ? `Confirmed ${restoredIds.length} restores before the error.` : undoSummary(current, restoredIds, rows))
   }
 
   // ── Exporting what is shown ──
@@ -686,15 +688,16 @@ export default function FeedbackPage({ session, hasRole = () => false }) {
                     if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); setOpen(r.id) }
                   }}
                 >
-                  <input
-                    type="checkbox"
-                    className="fbp-check"
-                    checked={checked}
-                    onClick={e => e.stopPropagation()}
-                    onChange={e => setSelected(prev =>
-                      e.target.checked ? [...prev, r.id] : prev.filter(id => id !== r.id))}
-                    aria-label="Select report"
-                  />
+                  <label className="row-check-target" onClick={e => e.stopPropagation()}>
+                    <input
+                      type="checkbox"
+                      className="fbp-check"
+                      checked={checked}
+                      onChange={e => setSelected(prev =>
+                        e.target.checked ? [...prev, r.id] : prev.filter(id => id !== r.id))}
+                      aria-label="Select report"
+                    />
+                  </label>
                   <div className="fbp-item-main">
                     <div className="fbp-item-top">
                       <TypeChip row={r} />

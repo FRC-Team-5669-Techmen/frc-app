@@ -1,3 +1,4 @@
+import { isDropped } from './readRetry.js'
 import { pagedRead } from './fetchAllRows.js'
 // Member standing (migration 0015): the client side of the handbook's
 // Sections 6, 11, 12 and 14. THE DATABASE DECIDES every standard, probation
@@ -104,6 +105,7 @@ export const rpc = async (client, name, args) => {
 }
 
 export function errText(err) {
+  if (isDropped(err)) return 'Connection lost. Reload when you have a signal.'
   const m = err?.message || 'Not done'
   return err?.code ? `${m} (${err.code})` : m
 }

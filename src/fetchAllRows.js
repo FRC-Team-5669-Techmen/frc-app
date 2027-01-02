@@ -86,3 +86,16 @@ export function pagedRead(makeQuery, ...keys) {
     return query
   })
 }
+
+// A set-returning write may commit every row yet return only the first 1,000.
+// Send each batch once. Keep confirmed changes (including undo details) even
+// when a later batch fails. Never range or retry the mutation.
+export async function collectReceipts(items, send, size = 1000) {
+  const data = []
+  for (let i = 0; i < items.length; i += size) {
+    const result = await send(items.slice(i, i + size))
+    if (result.error) return { data, error: result.error }
+    data.push(...(result.data ?? []))
+  }
+  return { data, error: null }
+}
