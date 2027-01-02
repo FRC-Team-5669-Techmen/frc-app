@@ -40,7 +40,7 @@ export async function fetchAllRows(makeQuery, { pageSize = 1000, maxPages = 200 
       const { data, error } = await query
       return error ? { data: null, error } : { data: data ?? [], error: null }
     }
-    const { data, error } = await query.range(from, from + pageSize - 1)
+    const { data, error, count } = await query.range(from, from + pageSize - 1)
     if (error) return { data: null, error }
     if (!data?.length) return { data: rows, error: null }
     let added = 0
@@ -54,9 +54,35 @@ export async function fetchAllRows(makeQuery, { pageSize = 1000, maxPages = 200 
     }
     if (added === 0) return { data: rows, error: null }   // the range was ignored: the same rows again
     from += data.length
+    if (from === count) return { data: rows, error: null }
   }
   return {
     data: null,
     error: { code: 'PAGE_LIMIT', message: `Read stopped after ${maxPages} pages without reaching the end of the table.` },
   }
+}
+
+// An IN list with 1,000 UUIDs is already a 37 KB URL, before encoding.
+// Each filter here looks up a primary key, so one batch returns at most 100 rows.
+export async function fetchByIds(ids, read) {
+  const unique = [...new Set(ids)]
+  const data = []
+  for (let i = 0; i < unique.length; i += 100) {
+    const result = await read(unique.slice(i, i + 100))
+    if (result.error) return { data: null, error: result.error }
+    data.push(...result.data)
+  }
+  return { data, error: null }
+}
+
+// Preserve the requested sort, then break ties on the primary key. Use both
+// columns on joins, even when the screen only needs one of them.
+export function pagedRead(makeQuery, ...keys) {
+  return fetchAllRows(() => {
+    let query = makeQuery()
+    if (typeof query.range === 'function' && typeof query.order === 'function') {
+      for (const key of keys.length ? keys : ['id']) query = query.order(key)
+    }
+    return query
+  })
 }

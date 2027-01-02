@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -57,7 +58,7 @@ export default function HumanPlayerPage({ session, hasRole = () => false }) {
 
   const load = useCallback(async () => {
     const [at, se] = await Promise.all([
-      supabase.from('hp_attempts').select('*').order('attempt_date', { ascending: false }).limit(5000),
+      pagedRead(() => supabase.from('hp_attempts').select('*').order('attempt_date', { ascending: false })),
       supabase.from('seasons').select('id, name, start_date, end_date').order('start_date', { ascending: false }),
     ])
     if (at.error) { setS({ loading: false, missing: isSchemaMissing(at.error), error: isSchemaMissing(at.error) ? null : at.error }); return }
@@ -66,13 +67,13 @@ export default function HumanPlayerPage({ session, hasRole = () => false }) {
     let roster = []
     if (isStaff) {
       const [p, r] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, nickname, approved, status'),
-        supabase.from('member_roles').select('member_id, role'),
+        pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, approved, status', { count: 'exact' })),
+        pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role'),
       ])
       roster = teamRoster(p.data, r.error ? null : r.data).map((x) => ({ id: x.id, name: x.name }))
       for (const m of roster) ids.delete(m.id)
     }
-    const p = ids.size ? await supabase.from('profiles').select('id, full_name, nickname').in('id', [...ids]) : { data: [] }
+    const p = ids.size ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', [...ids])) : { data: [] }
     const names = new Map([...roster.map((m) => [m.id, m.name]), ...(p.data ?? []).map((x) => [x.id, displayName(x)])])
     const seasons = se.data ?? []
     setS({ loading: false, attempts: at.data ?? [], seasons, names, roster })

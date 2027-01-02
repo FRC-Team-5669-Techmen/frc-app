@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -320,11 +321,11 @@ export default function SurveysAdmin({ session, hasRole = () => false }) {
     // for EVERY row, and ids alone are small. Both child tables are staff-
     // readable, so this is one round trip each rather than N.
     const [{ data, error: e }, { data: qrows }, { data: rrows }] = await Promise.all([
-      supabase.from('surveys')
+      pagedRead(() => supabase.from('surveys')
         .select('id, title, opens_at, closes_at, is_open, created_at')
-        .order('created_at', { ascending: false }),
-      supabase.from('survey_questions').select('id, survey_id'),
-      supabase.from('survey_responses').select('id, survey_id'),
+        .order('created_at', { ascending: false })),
+      pagedRead(() => supabase.from('survey_questions').select('id, survey_id')),
+      pagedRead(() => supabase.from('survey_responses').select('id, survey_id')),
     ])
     if (e) setError(e.message)
     const tally = {}
@@ -344,16 +345,16 @@ export default function SurveysAdmin({ session, hasRole = () => false }) {
   const loadDetail = useCallback(async (surveyId) => {
     if (!surveyId) return
     const [{ data: qs }, { data: rs }, { data: as }] = await Promise.all([
-      supabase.from('survey_questions')
+      pagedRead(() => supabase.from('survey_questions')
         .select('id, position, kind, prompt, options, required')
-        .eq('survey_id', surveyId),
-      supabase.from('survey_responses')
+        .eq('survey_id', surveyId)),
+      pagedRead(() => supabase.from('survey_responses')
         .select('id, member_id, submitted_at, author:profiles!survey_responses_member_id_fkey(id, full_name, nickname)')
         .eq('survey_id', surveyId)
-        .order('submitted_at', { ascending: true }),
-      supabase.from('survey_answers')
+        .order('submitted_at', { ascending: true })),
+      pagedRead(() => supabase.from('survey_answers')
         .select('id, response_id, question_id, value, response:survey_responses!inner(member_id, survey_id)')
-        .eq('response.survey_id', surveyId),
+        .eq('response.survey_id', surveyId)),
     ])
     setQuestions(sortQuestions(qs ?? []))
     setResponses(rs ?? [])

@@ -4,7 +4,7 @@ import { supabase } from './supabase'
 import { displayName } from './names'
 import { CATEGORIES, categoryLabel, categoryColor, compareEvents, isSessionCounted, sessionsFromEvents, fmtHours, laDateKey } from './hoursUtils'
 import { DURATION_PRESETS, STEP_MINUTES, fmtSpanMins, stepMinutes, setPreset, endInstantMs, minutesFromInstant, resolveReadout } from './hoursResolve'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import './MemberHoursAdmin.css'
 
 // Per-member admin hours management, embedded in the staff VerifyHoursPage (the
@@ -71,7 +71,7 @@ export default function MemberHoursAdmin({ reviews, initialMemberId = null, focu
   const listRef = useRef(null)
 
   useEffect(() => {
-    supabase.from('profiles').select('id, full_name, nickname')
+    pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }))
       .then(({ data }) => setProfiles((data ?? []).map(p => ({ ...p, name: displayName(p) }))))
   }, [])
 

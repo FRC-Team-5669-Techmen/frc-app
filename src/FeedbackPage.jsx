@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -49,11 +50,11 @@ const EMBEDS = `
 
 async function fetchReports() {
   const order = { ascending: false }
-  const wide = await supabase.from('feedback')
-    .select(`${BASE_COLUMNS}, tried, build, ${EMBEDS}`).order('created_at', order)
+  const wide = await pagedRead(() => supabase.from('feedback')
+    .select(`${BASE_COLUMNS}, tried, build, ${EMBEDS}`).order('created_at', order))
   if (wide.error && isMissingColumn(wide.error)) {
-    const narrow = await supabase.from('feedback')
-      .select(`${BASE_COLUMNS}, ${EMBEDS}`).order('created_at', order)
+    const narrow = await pagedRead(() => supabase.from('feedback')
+      .select(`${BASE_COLUMNS}, ${EMBEDS}`).order('created_at', order))
     return { data: narrow.data, error: narrow.error, migrated: false }
   }
   return { data: wide.data, error: wide.error, migrated: !wide.error }
@@ -354,7 +355,7 @@ export default function FeedbackPage({ session, hasRole = () => false }) {
     // Roles are context, never a gate: a failed read just leaves them blank.
     const ids = [...new Set((data ?? []).map(r => r.member_id))]
     if (ids.length) {
-      const { data: rr } = await supabase.from('member_roles').select('member_id, role').in('member_id', ids)
+      const { data: rr } = await pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }).in('member_id', ids), 'member_id', 'role')
       const by = {}
       for (const r of rr ?? []) (by[r.member_id] ??= []).push(r.role)
       setRoles(Object.fromEntries(Object.entries(by).map(([k, v]) => [k, topRoleOf(v)])))

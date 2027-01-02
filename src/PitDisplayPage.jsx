@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 // The pit display (ledger 0045): /pit and /pit/:eventId.
 //
 // The screen on the TV in our pit at a competition. Built to be read from
@@ -56,7 +57,7 @@ function PitChooser({ uid }) {
   const [error, setError] = useState('')
   useEffect(() => {
     let live = true
-    supabase.from('events').select('id,title,kind,starts_at,ends_at,location').eq('kind', 'competition').order('starts_at', { ascending: false }).then(r => {
+    pagedRead(() => supabase.from('events').select('id,title,kind,starts_at,ends_at,location').eq('kind', 'competition').order('starts_at', { ascending: false })).then(r => {
       if (!live) return
       if (r.error) { setError(errorText(r.error)); setEvents(e => e ?? []); return }
       setEvents(r.data ?? []); writeLocal('techmen:pit:events', r.data ?? [])
@@ -127,7 +128,7 @@ function Pit({ uid, eventId }) {
     if (!navigator.onLine) return
     const [b, runs, m] = await Promise.all([
       supabase.from('batteries').select('*'),
-      supabase.from('battery_runs').select('*').order('ran_at', { ascending: false }).limit(600),
+      pagedRead(() => supabase.from('battery_runs').select('*').order('ran_at', { ascending: false })),
       supabase.from('robot_matches').select('id, kind, started_at, match_label, auto_balls, open_balls, closed_balls, battery_min, brownouts, ready_pct').order('started_at', { ascending: false }).limit(1),
     ])
     if (!alive.current) return

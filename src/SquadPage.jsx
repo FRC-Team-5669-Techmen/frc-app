@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -26,10 +27,10 @@ export default function SquadPage({ session, hasRole = () => false }) {
     const [posRes, asgRes, memRes] = await Promise.all([
       supabase.from('positions').select('*').order('sort_order', { ascending: true }),
       // member_id and assigned_by both reference profiles, so name the FK
-      supabase.from('position_assignments')
-        .select('position_id, member_id, member:profiles!position_assignments_member_id_fkey(full_name, nickname)'),
-      supabase.from('profiles').select('id, full_name, nickname')
-        .eq('status', 'active').eq('approved', true).order('full_name'),
+      pagedRead(() => supabase.from('position_assignments')
+        .select('position_id, member_id, member:profiles!position_assignments_member_id_fkey(full_name, nickname)'), 'position_id', 'member_id'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' })
+        .eq('status', 'active').eq('approved', true).order('full_name')),
     ])
     if (posRes.error) { setError(posRes.error.message); setPositions([]); return }
     const map = {}

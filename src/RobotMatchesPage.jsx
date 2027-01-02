@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -26,12 +27,12 @@ const MAX_COMPARE = 6
 /** Everything the log, the detail and the import read, in one place. */
 export async function loadMatchLog() {
   const [m, p, b, r, e, mr] = await Promise.all([
-    supabase.from('robot_matches').select(LIST_COLUMNS).order('started_at', { ascending: false }).limit(2000),
-    supabase.from('profiles').select('id, full_name, nickname, approved, status'),
+    pagedRead(() => supabase.from('robot_matches').select(LIST_COLUMNS).order('started_at', { ascending: false })),
+    pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, approved, status', { count: 'exact' })),
     supabase.from('batteries').select('id, label, status'),
     supabase.from('auto_routines').select('id, name, active'),
     supabase.from('events').select('id, title, kind, starts_at, ends_at').eq('kind', 'competition').order('starts_at', { ascending: false }).limit(60),
-    supabase.from('member_roles').select('member_id, role'),
+    pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role'),
   ])
   if (m.error) return { missing: isSchemaMissing(m.error), error: isSchemaMissing(m.error) ? null : m.error }
   const members = teamRoster(p.data, mr.error ? null : mr.data)

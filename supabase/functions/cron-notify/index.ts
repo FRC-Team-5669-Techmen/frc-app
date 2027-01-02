@@ -100,9 +100,9 @@ const isIn = (evs: any[]) =>
 async function eventReminders(admin: any) {
   const now = new Date()
   const in24 = new Date(now.getTime() + 24 * 3600_000)
-  const { data: events, error: eventsError } = await admin
+  const { data: events, error: eventsError } = await allRows(() => admin
     .from('events').select('id, title, starts_at, mandatory')
-    .gte('starts_at', now.toISOString()).lte('starts_at', in24.toISOString())
+    .gte('starts_at', now.toISOString()).lte('starts_at', in24.toISOString()))
   if (eventsError) throw eventsError
   if (!events || events.length === 0) return
   const ids = events.map((e: any) => e.id)
@@ -113,15 +113,17 @@ async function eventReminders(admin: any) {
     perMember.get(mid)!.add(eid)
   }
 
-  const { data: signups, error: signupsError } = await admin
-    .from('event_signups').select('event_id, member_id, response')
-    .in('event_id', ids).in('response', ['going', 'maybe'])
-  if (signupsError) throw signupsError
-  for (const su of signups ?? []) add(su.member_id, su.event_id)
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data: signups, error: signupsError } = await allRows(() => admin
+      .from('event_signups').select('event_id, member_id, response')
+      .in('event_id', ids.slice(i, i + 100)).in('response', ['going', 'maybe']), 'event_id', 'member_id')
+    if (signupsError) throw signupsError
+    for (const su of signups ?? []) add(su.member_id, su.event_id)
+  }
 
   const mandatory = events.filter((e: any) => e.mandatory)
   if (mandatory.length) {
-    const { data: active, error: activeError } = await admin.from('profiles').select('id').eq('status', 'active')
+    const { data: active, error: activeError } = await allRows(() => admin.from('profiles').select('id', { count: 'exact' }).eq('status', 'active'))
     if (activeError) throw activeError
     for (const a of active ?? []) for (const e of mandatory) add(a.id, e.id)
   }
@@ -142,19 +144,19 @@ async function eventReminders(admin: any) {
 
 async function parentDigest(admin: any) {
   const now = new Date()
-  const { data: parents } = await admin.from('member_roles').select('member_id').eq('role', 'parent')
+  const { data: parents } = await allRows(() => admin.from('member_roles').select('member_id', { count: 'exact' }).eq('role', 'parent'), 'member_id', 'role')
   const parentIds = [...new Set((parents ?? []).map((p: any) => p.member_id))]
   if (parentIds.length === 0) return
 
-  const { data: links } = await admin
-    .from('guardian_links').select('parent_id, student_id').in('parent_id', parentIds)
+  const { data: links } = await allRows(() => admin
+    .from('guardian_links').select('parent_id, student_id', { count: 'exact' }).in('parent_id', parentIds), 'parent_id', 'student_id')
   const studentIds = [...new Set((links ?? []).map((l: any) => l.student_id))]
   if (studentIds.length === 0) return
 
   const startToday = laMidnightISO(now)
   const [{ data: profs }, { data: evRows }] = await Promise.all([
-    admin.from('profiles').select('id, full_name').in('id', studentIds),
-    admin.from('attendance_events').select('user_id, type, event_time').in('user_id', studentIds).gte('event_time', startToday),
+    allRows(() => admin.from('profiles').select('id, full_name', { count: 'exact' }).in('id', studentIds)),
+    allRows(() => admin.from('attendance_events').select('user_id, type, event_time').in('user_id', studentIds).gte('event_time', startToday)),
   ])
   const nameById: Record<string, string> = {}
   for (const p of profs ?? []) nameById[p.id] = p.full_name || 'Your student'
@@ -180,8 +182,8 @@ async function parentDigest(admin: any) {
 async function shopStatus(admin: any) {
   const now = new Date()
   const WINDOW = 15 * 60_000
-  const { data: builds } = await admin
-    .from('events').select('starts_at, ends_at').eq('kind', 'build').gte('ends_at', laMidnightISO(now))
+  const { data: builds } = await allRows(() => admin
+    .from('events').select('starts_at, ends_at').eq('kind', 'build').gte('ends_at', laMidnightISO(now)))
   let t: { type: 'opened' | 'closed'; at: string } | null = null
   for (const b of builds ?? []) {
     const s = +new Date(b.starts_at), e = +new Date(b.ends_at), n = now.getTime()
@@ -190,7 +192,7 @@ async function shopStatus(admin: any) {
   }
   if (!t) return
 
-  const { data: rows } = await admin.from('profiles').select('id, notification_prefs').eq('status', 'active')
+  const { data: rows } = await allRows(() => admin.from('profiles').select('id, notification_prefs', { count: 'exact' }).eq('status', 'active'))
   for (const r of rows ?? []) {
     const p = r.notification_prefs ?? {}
     if (p.enabled === false || p.shop_status !== true) continue
@@ -209,8 +211,8 @@ async function shopStatus(admin: any) {
 async function checkinReminder(admin: any) {
   const now = new Date()
   const startToday = laMidnightISO(now)
-  const { data: events } = await admin
-    .from('attendance_events').select('user_id, type, event_time').gte('event_time', startToday)
+  const { data: events } = await allRows(() => admin
+    .from('attendance_events').select('user_id, type, event_time').gte('event_time', startToday))
   if (!events || events.length === 0) return
 
   const byUser: Record<string, any[]> = {}
@@ -253,3 +255,20 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: String(err) }), { status: 500 })
   }
 })
+
+// Single-file deployments cannot import the app's paginator. Use a stable last key
+// and advance by the number returned, including when the server lowers its cap.
+async function allRows(make: () => any, ...keys: string[]) {
+  const rows: any[] = []
+  for (let i = 0; i < 200; i++) {
+    let q = make()
+    if (typeof q.range !== 'function') return q
+    for (const k of keys.length ? keys : ['id']) q = q.order(k)
+    const { data, error, count } = await q.range(rows.length, rows.length + 999)
+    if (error) return { data: null, error }
+    if (!data?.length) return { data: rows, error: null }
+    rows.push(...data)
+    if (count === rows.length) return { data: rows, error: null }
+  }
+  return { data: null, error: new Error('Page limit exceeded') }
+}

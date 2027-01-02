@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useMemo, useCallback } from 'react'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -161,10 +162,10 @@ export default function SurveyPage({ session }) {
 
     // At most one row can carry is_open (surveys_one_open_idx), but the window
     // is still checked, so a survey nobody closed does not stay live forever.
-    const { data: openRows, error: sErr } = await supabase
+    const { data: openRows, error: sErr } = await pagedRead(() => supabase
       .from('surveys')
       .select('id, title, opens_at, closes_at, is_open')
-      .eq('is_open', true)
+      .eq('is_open', true))
     if (sErr) { setError(sErr.message); setState('error'); return }
 
     const live = resolveOpenSurvey(openRows ?? [])
@@ -172,9 +173,9 @@ export default function SurveyPage({ session }) {
     setSurvey(live)
 
     const [{ data: qs, error: qErr }, { data: mine, error: rErr }] = await Promise.all([
-      supabase.from('survey_questions')
+      pagedRead(() => supabase.from('survey_questions')
         .select('id, position, kind, prompt, options, required')
-        .eq('survey_id', live.id),
+        .eq('survey_id', live.id)),
       supabase.from('survey_responses')
         .select('id, submitted_at')
         .eq('survey_id', live.id)

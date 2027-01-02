@@ -1,11 +1,11 @@
-import { withSessionPauses } from './attendanceRead'
+import { withSessionPauses, readExclusions } from './attendanceRead'
 import { useState, useEffect, useMemo } from 'react'
 import { DialogPanel } from './Dialog'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
-import { computeHoursMs, fmtHours } from './hoursUtils'
-import { fetchAllRows } from './fetchAllRows'
+import { buildBreakdown, sumBreakdown, fmtHours } from './hoursUtils'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import { RoleBadge, roleColor } from './roles'
 import { displayName } from './names'
 import { CAPABILITIES, isStaffRoles, loadAllGrants, setCapability } from './permissions'
@@ -40,7 +40,7 @@ export default function RosterPage() {
   const [expanded, setExpanded]   = useState(() => new Set())
   const [links, setLinks]         = useState([])        // guardian_links rows
   const [linkPick, setLinkPick]   = useState({})        // parent_id -> selected student_id
-  const [hoursById, setHoursById] = useState({})        // member_id -> total hours (number)
+  const [hoursById, setHoursById] = useState(null)        // member_id -> total hours (number)
   const [query, setQuery]         = useState('')        // name/nickname/email search
   const [sort, setSort]           = useState({ col: 'role', dir: 'asc' })  // default: role order, pending last
   const [delTarget, setDelTarget] = useState(null)      // member being deleted, or null
@@ -87,7 +87,7 @@ export default function RosterPage() {
   }
 
   async function loadLinks() {
-    const { data } = await supabase.from('guardian_links').select('parent_id, student_id')
+    const { data } = await pagedRead(() => supabase.from('guardian_links').select('parent_id, student_id', { count: 'exact' }), 'parent_id', 'student_id')
     setLinks(data ?? [])
   }
 
@@ -119,7 +119,7 @@ export default function RosterPage() {
   }
 
   async function load() {
-    const { data, error } = await supabase.rpc('admin_get_members')
+    const { data, error } = await pagedRead(() => supabase.rpc('admin_get_members', {}, { count: 'exact' }))
     if (error) {
       // 42501 is insufficient_privilege (an execute grant revoked, or a check
       // raised with that errcode). The deployed admin_get_members raises its
@@ -132,7 +132,7 @@ export default function RosterPage() {
     }
     // admin_get_members() doesn't return geofence_exempt — fetch it separately
     // and merge onto each member by id.
-    const { data: exemptRows } = await supabase.from('profiles').select('id, geofence_exempt')
+    const { data: exemptRows } = await pagedRead(() => supabase.from('profiles').select('id, geofence_exempt', { count: 'exact' }))
     const exemptById = Object.fromEntries((exemptRows ?? []).map(r => [r.id, r.geofence_exempt === true]))
     setLoadError(false)
     setMembers((data ?? []).map(m => ({ ...m, geofence_exempt: exemptById[m.id] ?? false })))
@@ -151,17 +151,24 @@ export default function RosterPage() {
   // stops at the API's 1000-row cap, which the team passes inside a season, and
   // oldest-first that drops this week's sessions from every member's total.
   async function loadHours() {
-    const [{ data: ae }, { data: lh }] = await Promise.all([
-      withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).order('event_time').order('id'))),
-      fetchAllRows(() => supabase.from('logged_hours').select('id, member_id, hours').eq('status', 'verified').order('id')),
+    const results = await Promise.all([
+      withSessionPauses(pauseFields => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time, category" + pauseFields).order('event_time').order('id'))),
+      fetchAllRows(() => supabase.from('logged_hours').select('id, member_id, hours, date, type').eq('status', 'verified').order('id')),
+      readExclusions(supabase),
+      fetchAllRows(() => supabase.from('hour_adjustments').select('id, member_id, category, hours, created_at').order('id')),
     ])
+    if (results.some(r => r.error)) { setPageError('Hours could not load. Reload to try again.'); return }
+    const [events, logged, reviews, adjustments] = results.map(r => r.data)
+    const excluded = new Set(reviews.map(r => r.checkout_id))
     const byId = {}
-    const evByMember = {}
-    for (const e of ae ?? []) (evByMember[e.user_id] ??= []).push(e)
-    for (const [id, evts] of Object.entries(evByMember)) {
-      byId[id] = (byId[id] ?? 0) + computeHoursMs(evts) / 3600000
+    const groups = {}
+    for (const row of [...events, ...logged, ...adjustments]) groups[row.user_id ?? row.member_id] ??= [[], [], []]
+    for (const e of events) groups[e.user_id][0].push(e)
+    for (const l of logged) groups[l.member_id][1].push(l)
+    for (const a of adjustments) groups[a.member_id][2].push(a)
+    for (const [id, [ev, logs, adj]] of Object.entries(groups)) {
+      byId[id] = sumBreakdown(buildBreakdown([], ev, logs, excluded, adj)).total
     }
-    for (const l of lh ?? []) byId[l.member_id] = (byId[l.member_id] ?? 0) + parseFloat(l.hours)
     setHoursById(byId)
   }
 
@@ -270,7 +277,7 @@ export default function RosterPage() {
     const cmp = (a, b) => {
       switch (sort.col) {
         case 'hours':
-          return ((hoursById[a.id] ?? 0) - (hoursById[b.id] ?? 0)) * dir || byName(a, b)
+          return ((hoursById?.[a.id] ?? 0) - (hoursById?.[b.id] ?? 0)) * dir || byName(a, b)
         case 'subteam':
           return ((a.subteams ?? [])[0] ?? '').localeCompare((b.subteams ?? [])[0] ?? '') * dir || byName(a, b)
         case 'role': {
@@ -558,7 +565,7 @@ export default function RosterPage() {
                     )}
                     <div className="roster-detail-row">
                       <span className="roster-detail-label">Hours</span>
-                      <span className="roster-detail-value">{fmtHours(hoursById[m.id] ?? 0)}</span>
+                      <span className="roster-detail-value">{hoursById ? fmtHours(hoursById[m.id] ?? 0) : '—'}</span>
                     </div>
                     <div className="roster-detail-row">
                       <span className="roster-detail-label">Profile</span>

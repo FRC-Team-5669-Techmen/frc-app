@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect } from 'react'
 import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
@@ -34,11 +35,11 @@ export default function LogHoursPage({ session }) {
   useEffect(() => { load(); loadCorrections() }, [session.user.id])
 
   async function load() {
-    const { data, error } = await supabase
+    const { data, error } = await pagedRead(() => supabase
       .from('logged_hours')
       .select('*')
       .eq('member_id', session.user.id)
-      .order('date', { ascending: false })
+      .order('date', { ascending: false }))
     // A failed read is NOT "No entries yet": that invites a student to log the
     // same hours again, and two verified duplicates double-count.
     if (error) { setFormError('Your logged hours could not load. Refresh before logging again.'); return }
@@ -46,11 +47,11 @@ export default function LogHoursPage({ session }) {
   }
 
   async function loadCorrections() {
-    const { data } = await supabase
+    const { data } = await pagedRead(() => supabase
       .from('logged_hours_corrections')
       .select('id, entry_id, status')
       .eq('member_id', session.user.id)
-      .eq('status', 'pending')
+      .eq('status', 'pending'))
     setCorrections(data ?? [])
   }
 

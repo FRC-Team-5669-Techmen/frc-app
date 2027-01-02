@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -22,7 +23,7 @@ export default function RobotMatchAutoImport({ writer, onImported }) {
   const load = useCallback(async () => {
     const [st, files] = await Promise.all([
       supabase.from('robot_match_sync').select('enabled, last_checked_at, last_change_at, last_commit, last_imported_at, last_imported_count, last_error, last_result').eq('id', true).maybeSingle(),
-      supabase.from('robot_match_sync_files').select('file_name, status, error, needs, match_id, tries, last_tried_at').order('last_tried_at', { ascending: false }).limit(200),
+      pagedRead(() => supabase.from('robot_match_sync_files').select('file_name, status, error, needs, match_id, tries, last_tried_at').order('last_tried_at', { ascending: false }), 'file_name'),
     ])
     if (st.error) { setS({ missing: isSchemaMissing(st.error), error: isSchemaMissing(st.error) ? null : st.error.message }); return }
     setS({ summary: syncSummary(st.data, files.data ?? []) })

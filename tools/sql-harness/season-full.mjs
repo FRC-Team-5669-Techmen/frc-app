@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
 import pg from 'pg'
 import { season, shift } from '../e2e/season-data.mjs'
+import registry from '../../api/_lib/connector/registry.generated.js'
 import { IDS } from '../../src/dev/fixture/personas.js'
 
 if (!/^\/tmp\/frc-sqlh-[\w-]+$/.test(process.env.PGHOST) || process.env.PGDATABASE !== 'frc') throw Error('Requires disposable SQL harness')
@@ -45,6 +46,10 @@ try {
     hub_join_info: { p_event: hub }, hub_member_board: { p_event: hub }, trip_join_contact: { p_event: hub },
     staff_parent_service: { p_event: hub }, family_call: { p_args: {} } }
   const names = new Set(['team_attendance_summary'])
+  // Include names passed indirectly (job transitions, role board, accounts).
+  for (const f of Object.values(registry.functions)) {
+    if (f.called_from?.some(path => path.startsWith('src/'))) names.add(f.name)
+  }
   for (const path of readdirSync('src', { recursive: true })) {
     if (path.startsWith('dev/') || !/\.jsx?$/.test(path)) continue
     const source = readFileSync('src/' + path, 'utf8')

@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -89,7 +90,7 @@ export default function BatteriesPage({ session, hasRole = () => false }) {
   const load = useCallback(async () => {
     const [b, r, ev] = await Promise.all([
       supabase.from('batteries').select('*'),
-      supabase.from('battery_runs').select('*').order('ran_at', { ascending: false }).limit(3000),
+      pagedRead(() => supabase.from('battery_runs').select('*').order('ran_at', { ascending: false })),
       supabase.from('events').select('id, title, kind, starts_at').in('kind', ['competition', 'build', 'training', 'meeting'])
         .gte('starts_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('starts_at', { ascending: true }).limit(60),
     ])
@@ -99,7 +100,7 @@ export default function BatteriesPage({ session, hasRole = () => false }) {
       return
     }
     const ids = [...new Set((r.data ?? []).map((x) => x.member_id))]
-    const p = ids.length ? await supabase.from('profiles').select('id, full_name, nickname').in('id', ids) : { data: [] }
+    const p = ids.length ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids)) : { data: [] }
     setState({ loading: false, batteries: b.data ?? [], runs: r.data ?? [], events: ev.data ?? [], names: new Map((p.data ?? []).map((x) => [x.id, displayName(x)])) })
   }, [])
   useEffect(() => { if (!parentOnly) load() }, [load, parentOnly])

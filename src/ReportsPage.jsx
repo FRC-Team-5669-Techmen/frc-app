@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { supabase } from './supabase'
 import { displayName } from './names'
 import { CATEGORIES, categoryLabel, fmtHours, laDateKey } from './hoursUtils'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import {
   buildRows, filterRows, rollupByEvent, rowsToCsv, totalsByCategory,
   letterData, letterHtml, exportHtml, SERVICE_CATEGORIES,
@@ -72,7 +72,7 @@ export default function ReportsPage({ session, hasRole = () => false }) {
     // stops at the API's 1000-row cap, and oldest-first that loses the newest
     // sessions, logged hours and calendar events from every report at once.
     Promise.all([
-      supabase.from('profiles').select('id, full_name, nickname'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' })),
       withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time, location, category, manual_entry" + pauseFields).order('event_time').order('id'))),
       fetchAllRows(() => supabase.from('logged_hours').select('id, member_id, date, hours, type, description').eq('status', 'verified').order('date').order('id')),
       fetchAllRows(() => supabase.from('events').select('id, title, kind, starts_at, ends_at, location').order('starts_at', { ascending: true }).order('id')),

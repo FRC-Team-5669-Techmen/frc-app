@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -108,7 +109,7 @@ function ScoutingEvents({ uid }) {
         const saved = await store.getDraft(uid, 'event-index', 'events')
         if (live && saved) { setEvents(saved); setCached(true) }
         if (!navigator.onLine) { if (live && !saved) { setEvents([]); setError('No event list is saved here. Open the event link you prepared, or reconnect once.') }; return }
-        const result = await supabase.from('events').select('id,title,kind,starts_at,ends_at,location').eq('kind', 'competition').order('starts_at', { ascending: false })
+        const result = await pagedRead(() => supabase.from('events').select('id,title,kind,starts_at,ends_at,location').eq('kind', 'competition').order('starts_at', { ascending: false }))
         if (result.error) throw result.error
         if (live) { setEvents(result.data ?? []); setCached(false); setError('') }
         await store.saveDraft(uid, 'event-index', 'events', result.data ?? [])

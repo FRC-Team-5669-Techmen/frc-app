@@ -1,3 +1,4 @@
+import { pagedRead } from '../../src/fetchAllRows.js'
 /**
  * The automatic robot match import (0056, ledger 0042): one run.
  *
@@ -116,9 +117,9 @@ export function supabaseSyncDb(client, { displayName }) {
     },
     async context() {
       const [m, f, p, b, r, e] = await Promise.all([
-        client.from('robot_matches').select('id, file_name, source, started_at, alliance, battery_run_id').limit(5000),
-        client.from('robot_match_sync_files').select('file_name, status'),
-        client.from('profiles').select('id, full_name, nickname, approved, status'),
+        pagedRead(() => client.from('robot_matches').select('id, file_name, source, started_at, alliance, battery_run_id')),
+        pagedRead(() => client.from('robot_match_sync_files').select('file_name, status'), 'file_name'),
+        pagedRead(() => client.from('profiles').select('id, full_name, nickname, approved, status', { count: 'exact' })),
         client.from('batteries').select('id, label, status'),
         client.from('auto_routines').select('id, name, active'),
         client.from('events').select('id, title, kind, starts_at, ends_at').eq('kind', 'competition').order('starts_at', { ascending: false }).limit(60),

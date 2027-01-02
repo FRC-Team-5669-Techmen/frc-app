@@ -1,3 +1,4 @@
+import { fetchByIds, pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useMemo } from 'react'
 import { DialogPanel } from './Dialog'
 import { laDateKey } from './hoursUtils'
@@ -279,10 +280,10 @@ export default function ApplicationsPage({ hasRole = () => false }) {
     // Explicit column list, not `*`: parent_token is revoked from clients at
     // the column level — staff included — and Postgres expands the star before
     // checking privileges (supabase/parent_responses.sql).
-    supabase.from('member_applications')
+    pagedRead(() => supabase.from('member_applications')
       .select(`${APPLICATION_SELECT}, profiles(full_name, nickname, grad_year, shirt_size)`)
       .eq('season_id', seasonId)
-      .order('submitted_at', { ascending: false })
+      .order('submitted_at', { ascending: false }))
       .then(({ data, error: err }) => {
         if (err) { setError(err.message); setApps([]); return }
         const rows = data ?? []
@@ -290,9 +291,9 @@ export default function ApplicationsPage({ hasRole = () => false }) {
         // Parent questionnaires, staff-read-only. A failure here is silent on
         // purpose: it is supplementary, and the roster must still render.
         if (!rows.length) { setResponses({}); return }
-        supabase.from('parent_responses')
+        fetchByIds(rows.map(r => r.id), batch => supabase.from('parent_responses')
           .select('application_id, weekend_supervision, meal_support, travel_driving, employer_name, employer_contact_consent, donation_offer, submitted_at, updated_at')
-          .in('application_id', rows.map(r => r.id))
+          .in('application_id', batch))
           .then(({ data: prs }) => {
             setResponses(Object.fromEntries((prs ?? []).map(p => [p.application_id, p])))
           })

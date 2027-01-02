@@ -1,3 +1,4 @@
+import { pagedRead } from '../src/fetchAllRows.js'
 /**
  * Weekly week-ahead schedule post to Discord.
  *
@@ -128,20 +129,20 @@ export default async function handler(req, res) {
   const [eventsResult, deadlinesResult] = await Promise.all([
     // Overlap, not start-inside: a competition that opened on the Sunday before
     // still runs during this week and belongs in the post.
-    supabase.from('events')
+    pagedRead(() => supabase.from('events')
       .select('id, title, kind, starts_at, ends_at, location, notes, mandatory, rsvp_enabled')
       .lt('starts_at', window.endUTC.toISOString())
       .gt('ends_at', window.startUTC.toISOString())
-      .order('starts_at', { ascending: true }),
+      .order('starts_at', { ascending: true })),
     // tasks.due_date is a date column already in LA calendar terms, so it is
     // filtered on the window day keys directly. Only jobs still available carry
     // a live deadline; 'closed' and 'completed' do not.
-    supabase.from('tasks')
+    pagedRead(() => supabase.from('tasks')
       .select('id, title, due_date, subteam, status')
       .eq('status', 'open')
       .gte('due_date', window.monday)
       .lte('due_date', window.sunday)
-      .order('due_date', { ascending: true }),
+      .order('due_date', { ascending: true })),
   ])
 
   if (eventsResult.error || deadlinesResult.error) {

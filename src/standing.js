@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 // Member standing (migration 0015): the client side of the handbook's
 // Sections 6, 11, 12 and 14. THE DATABASE DECIDES every standard, probation
 // and removal (supabase/migrations/0015_member_standing.sql); this module
@@ -59,7 +60,7 @@ export async function loadStanding(client, memberId) {
 }
 
 export async function loadOverview(client) {
-  return wrap(await client.rpc('staff_standing_overview'))
+  return wrap(await pagedRead(() => client.rpc('staff_standing_overview', {}, { count: 'exact' }), 'member_id'))
 }
 
 // Upcoming events an absence request can name: team meetings and mandatory
@@ -67,8 +68,8 @@ export async function loadOverview(client) {
 export async function loadAbsenceEvents(client, now = new Date()) {
   const from = new Date(now.getTime() - 2 * 86400000).toISOString()
   const to = new Date(now.getTime() + 60 * 86400000).toISOString()
-  const { data, error } = await client.from('events').select('id, title, kind, starts_at, ends_at, mandatory')
-    .gte('starts_at', from).lte('starts_at', to).order('starts_at')
+  const { data, error } = await pagedRead(() => client.from('events').select('id, title, kind, starts_at, ends_at, mandatory')
+    .gte('starts_at', from).lte('starts_at', to).order('starts_at'))
   if (error) return []
   return (data ?? []).filter((e) => e.kind === 'meeting' || e.kind === 'competition' || e.mandatory)
 }

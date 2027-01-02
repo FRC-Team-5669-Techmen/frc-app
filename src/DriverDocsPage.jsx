@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
 import { displayName } from './names'
@@ -32,7 +33,7 @@ export default function DriverDocsPage({ session, hasRole = () => false }) {
     if (isStaff) {
       const [v, p] = await Promise.all([
         supabase.from('driver_document_views').select('*').order('viewed_at', { ascending: false }).limit(30),
-        supabase.from('profiles').select('id, full_name, nickname'),
+        pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' })),
       ])
       setViews(v.data ?? [])
       setNames(new Map((p.data ?? []).map((x) => [x.id, displayName(x)])))

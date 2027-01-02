@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -45,7 +46,7 @@ function MeetTeamIndex() {
   const [events, setEvents] = useState(null)
   useEffect(() => {
     const since = new Date(Date.now() - 60 * 864e5).toISOString()
-    supabase.from('events').select('id, title, starts_at, ends_at, kind').eq('kind', 'competition').gte('ends_at', since).order('starts_at')
+    pagedRead(() => supabase.from('events').select('id, title, starts_at, ends_at, kind').eq('kind', 'competition').gte('ends_at', since).order('starts_at'))
       .then((r) => setEvents(r.error ? [] : (r.data ?? [])))
   }, [])
   return (

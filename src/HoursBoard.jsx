@@ -1,4 +1,4 @@
-import { withSessionPauses } from './attendanceRead'
+import { withSessionPauses, readExclusions } from './attendanceRead'
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react'
 import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
@@ -8,7 +8,7 @@ import { daysPresent, effectiveGoal, goalCategoryKeys, hoursTowardGoal } from '.
 import { displayName } from './names'
 import AttendanceHistory from './AttendanceHistory'
 import { historyByDay, hoursByDay, defaultHistorySeason } from './attendanceHistory'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import './HoursBoard.css'
 
 // Defined outside HoursBoard so React sees a stable component reference across renders.
@@ -65,8 +65,7 @@ const csvTime = d => d.toLocaleString(undefined, { timeZone: 'America/Los_Angele
 // failed page fails the whole read rather than handing back a short one.
 const readEvents = () => withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events')
   .select("id, user_id, type, event_time, location, category, manual_entry" + pauseFields).order('event_time').order('id')))
-const readReviews = () => fetchAllRows(() => supabase.from('session_reviews')
-  .select('id, user_id, checkout_id').in('status', ['pending', 'voided']).order('id'))
+const readReviews = () => readExclusions(supabase)
 
 const fmtCell = h => (h ?? 0).toFixed(1)
 // In a download: four decimals is a third of a second, so a summed column
@@ -104,7 +103,7 @@ export default function HoursBoard({ hasRole = () => false }) {
   const todayThRef = useRef(null)                        // matrix's current-day header, for auto-scroll
 
   async function reloadGoals() {
-    const { data } = await supabase.from('hour_goals').select('member_id, season_id, target_hours, categories')
+    const { data } = await pagedRead(() => supabase.from('hour_goals').select('member_id, season_id, target_hours, categories'))
     setGoals(data ?? [])
   }
 
@@ -127,11 +126,11 @@ export default function HoursBoard({ hasRole = () => false }) {
   useEffect(() => {
     Promise.all([
       supabase.from('seasons').select('*').order('start_date', { ascending: false }),
-      supabase.from('profiles').select('id, full_name, nickname'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' })),
       readEvents(),
       fetchAllRows(() => supabase.from('logged_hours').select('id, member_id, type, hours, date').eq('status', 'verified').order('date').order('id')),
       readReviews(),
-      supabase.from('hour_goals').select('member_id, season_id, target_hours, categories'),
+      pagedRead(() => supabase.from('hour_goals').select('member_id, season_id, target_hours, categories')),
       fetchAllRows(() => supabase.from('hour_adjustments').select('id, member_id, category, hours, created_at').order('created_at').order('id')),
     ]).then(results => {
       if (results.some(r => r.error)) { setLoadFailed(true); return }

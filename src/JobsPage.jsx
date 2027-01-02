@@ -9,7 +9,7 @@ import { displayName } from './names'
 // (tasks.subteam predates this constraint / the CHECK below) stays selectable
 // on that one job so an unrelated edit doesn't silently retag it.
 import { SUBTEAMS, isSubteam } from './subteams'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import { laDateKey } from './hoursUtils'
 // Job certification gate. With migration 0012 applied a job names one IDEA
 // certification code and the claim path checks the IDEA mirror; before it,
@@ -123,10 +123,10 @@ export default function JobsPage({ session, hasRole = () => false }) {
 
   const load = useCallback(async () => {
     const [tRes, tcRes, pfRes, reqRes] = await Promise.all([
-      supabase.from('tasks').select('*').order('created_at', { ascending: false }),
-      supabase.from('task_claims').select('task_id, member_id, status, profiles!task_claims_member_id_fkey(full_name, nickname, avatar_url)'),
+      pagedRead(() => supabase.from('tasks').select('*').order('created_at', { ascending: false })),
+      pagedRead(() => supabase.from('task_claims').select('task_id, member_id, status, profiles!task_claims_member_id_fkey(full_name, nickname, avatar_url)'), 'task_id', 'member_id'),
       supabase.from('profiles').select('subteams, disciplines').eq('id', uid).single(),
-      supabase.from('task_idea_cert_requirements').select(JOB_CERT_REQ_SELECT),
+      pagedRead(() => supabase.from('task_idea_cert_requirements').select(JOB_CERT_REQ_SELECT), 'task_id'),
     ])
     if (tRes.error) { setError(tRes.error.message); setTasks([]); return }
 
@@ -151,9 +151,9 @@ export default function JobsPage({ session, hasRole = () => false }) {
     } else {
       // 0012 not applied yet: the old member_skills gate, exactly as before.
       const [trsRes, skRes, msRes] = await Promise.all([
-        supabase.from('task_required_skills').select('task_id, skill_id'),
+        pagedRead(() => supabase.from('task_required_skills').select('task_id, skill_id'), 'task_id', 'skill_id'),
         supabase.from('skills').select('id, name, safety_critical').order('name'),
-        supabase.from('member_skills').select('skill_id').eq('member_id', uid).eq('status', 'certified'),
+        pagedRead(() => supabase.from('member_skills').select('skill_id').eq('member_id', uid).eq('status', 'certified'), 'member_id', 'skill_id'),
       ])
       const rm = {}
       for (const r of trsRes.data ?? []) (rm[r.task_id] ??= []).push(r.skill_id)
@@ -164,7 +164,7 @@ export default function JobsPage({ session, hasRole = () => false }) {
       // collective cert coverage (which claimant covers which required cert).
       const claimantIds = [...new Set((tcRes.data ?? []).map(c => c.member_id))]
       const cbRes = claimantIds.length
-        ? await supabase.from('member_skills').select('member_id, skill_id').eq('status', 'certified').in('member_id', claimantIds)
+        ? await pagedRead(() => supabase.from('member_skills').select('member_id, skill_id').eq('status', 'certified').in('member_id', claimantIds), 'member_id', 'skill_id')
         : { data: [] }
       const cbm = {}
       for (const r of cbRes.data ?? []) (cbm[r.member_id] ??= new Set()).add(r.skill_id)
@@ -191,9 +191,9 @@ export default function JobsPage({ session, hasRole = () => false }) {
   const loadDetail = useCallback(async (taskId) => {
     const memberIds = (claimsMap[taskId] ?? []).map(c => c.member_id)
     const [upRes, attRes] = await Promise.all([
-      supabase.from('task_updates')
+      pagedRead(() => supabase.from('task_updates')
         .select('id, body, image_path, created_at, member_id, author:member_id(full_name, nickname)')
-        .eq('task_id', taskId).order('created_at', { ascending: true }),
+        .eq('task_id', taskId).order('created_at', { ascending: true })),
       // Every page of the claimants' ledgers (src/fetchAllRows.js): unranged,
       // the API's 1000-row cap cuts them short with no error, and the time on
       // this job would read low.

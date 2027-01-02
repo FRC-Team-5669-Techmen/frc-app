@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -42,9 +43,9 @@ export default function DriversPage({ session, hasRole = () => false }) {
 
   const load = useCallback(async () => {
     const [ds, sc, rt, se] = await Promise.all([
-      supabase.from('drive_sessions').select('*').order('session_date', { ascending: false }).limit(5000),
-      supabase.rpc('driver_rating_scores'),
-      supabase.from('driver_ratings').select('*').order('rated_at', { ascending: false }).limit(2000),
+      pagedRead(() => supabase.from('drive_sessions').select('*').order('session_date', { ascending: false })),
+      pagedRead(() => supabase.rpc('driver_rating_scores', {}, { count: 'exact' })),
+      pagedRead(() => supabase.from('driver_ratings').select('*').order('rated_at', { ascending: false })),
       supabase.from('seasons').select('id, name, start_date, end_date').order('start_date', { ascending: false }),
     ])
     const e = ds.error || sc.error
@@ -54,13 +55,13 @@ export default function DriversPage({ session, hasRole = () => false }) {
     let roster = []
     if (isStaff) {
       const [p, r] = await Promise.all([
-        supabase.from('profiles').select('id, full_name, nickname, approved, status'),
-        supabase.from('member_roles').select('member_id, role'),
+        pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, approved, status', { count: 'exact' })),
+        pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role'),
       ])
       roster = teamRoster(p.data, r.error ? null : r.data).map((x) => ({ id: x.id, name: x.name }))
       for (const m of roster) ids.delete(m.id)
     }
-    const p = ids.size ? await supabase.from('profiles').select('id, full_name, nickname').in('id', [...ids]) : { data: [] }
+    const p = ids.size ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', [...ids])) : { data: [] }
     const names = new Map([...roster.map((m) => [m.id, m.name]), ...(p.data ?? []).map((x) => [x.id, displayName(x)])])
     const seasons = se.data ?? []
     setS({ loading: false, sessions: ds.data ?? [], scores: sc.data ?? [], ratings: rt.error ? [] : rt.data ?? [], seasons, names, roster })

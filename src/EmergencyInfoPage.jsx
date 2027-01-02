@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -24,9 +25,9 @@ function ParentPick({ uid }) {
   const [kids, setKids] = useState(null)
   useEffect(() => {
     (async () => {
-      const { data: links } = await supabase.from('guardian_links').select('student_id').eq('parent_id', uid)
+      const { data: links } = await pagedRead(() => supabase.from('guardian_links').select('student_id', { count: 'exact' }).eq('parent_id', uid), 'parent_id', 'student_id')
       const ids = (links ?? []).map((l) => l.student_id)
-      const { data: profs } = ids.length ? await supabase.from('profiles').select('id, full_name, nickname').in('id', ids) : { data: [] }
+      const { data: profs } = ids.length ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids)) : { data: [] }
       setKids((profs ?? []).map((p) => ({ student_id: p.id, profiles: p })))
     })()
   }, [uid])
@@ -76,7 +77,7 @@ function Sheet() {
   const [rows, setRows] = useState(null)
   const [state, setState] = useState('loading')
   useEffect(() => {
-    supabase.rpc('staff_emergency_sheet').then(({ data, error }) => {
+    pagedRead(() => supabase.rpc('staff_emergency_sheet', {}, { count: 'exact' }), 'member_id').then(({ data, error }) => {
       if (error) { setState(isSchemaMissing(error) ? 'missing' : 'error'); return }
       setRows(data ?? []); setState('ok')
     })

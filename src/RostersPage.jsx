@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -47,8 +48,8 @@ function RosterList() {
   const [missing, setMissing] = useState(false)
   useEffect(() => {
     Promise.all([
-      supabase.from('events').select('id, title, kind, starts_at, ends_at, mandatory').gte('ends_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('starts_at'),
-      supabase.from('event_rosters').select('event_id, posted_at'),
+      pagedRead(() => supabase.from('events').select('id, title, kind, starts_at, ends_at, mandatory').gte('ends_at', new Date(Date.now() - 30 * 864e5).toISOString()).order('starts_at')),
+      pagedRead(() => supabase.from('event_rosters').select('event_id, posted_at'), 'event_id'),
     ]).then(([e, r]) => {
       if (r.error && isSchemaMissing(r.error)) { setMissing(true); return }
       if (e.error || r.error) { setFailed(true); return }
@@ -89,12 +90,12 @@ function RosterDetail({ id, uid, isStaff }) {
   const load = useCallback(async () => {
     const [e, r, p, prof, roleRows, att, con] = await Promise.all([
       supabase.from('events').select('id, title, kind, starts_at, ends_at, mandatory, location').eq('id', id).maybeSingle(),
-      supabase.from('event_roles').select('id, member_id, role, reason, assigned_at').eq('event_id', id),
+      pagedRead(() => supabase.from('event_roles').select('id, member_id, role, reason, assigned_at').eq('event_id', id)),
       supabase.from('event_rosters').select('*').eq('event_id', id).maybeSingle(),
-      supabase.from('profiles').select('id, full_name, nickname, status, approved'),
-      supabase.from('member_roles').select('member_id, role'),
-      supabase.from('event_attendance').select('*').eq('event_id', id),
-      supabase.from('member_conflicts').select('*').eq('event_id', id).is('withdrawn_at', null),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, status, approved', { count: 'exact' })),
+      pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role'),
+      pagedRead(() => supabase.from('event_attendance').select('*').eq('event_id', id), 'event_id', 'day', 'member_id'),
+      pagedRead(() => supabase.from('member_conflicts').select('*').eq('event_id', id).is('withdrawn_at', null)),
     ])
     if (r.error && isSchemaMissing(r.error)) { setMissing(true); return }
     const failed = !e.data || [e, r, p, prof, roleRows, att, con].some(x => x.error)

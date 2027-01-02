@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { resolveCurrentSeason } from './seasons'
 import { sessionsFromEvents, isSessionCounted, laDateKey, fmtDuration } from './hoursUtils'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import { computePresence, presenceSinceISO, fmtClock, subteamOf } from './presence'
 import { displayName } from './names'
 import GlanceCard from './GlanceCard'
@@ -37,9 +37,9 @@ export default function ParentHomePage({ session }) {
     const [{ data: r }, { data: reqs }] = await Promise.all([
       // Approved members only: an account that signed in but was never let onto
       // the team is not a student to link to (audit item 2).
-      supabase.from('profiles').select('id, full_name, nickname').eq('status', 'active').eq('approved', true),
-      supabase.from('parent_link_requests')
-        .select('id, student_id, status').eq('parent_id', parentId).eq('status', 'pending'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).eq('status', 'active').eq('approved', true)),
+      pagedRead(() => supabase.from('parent_link_requests')
+        .select('id, student_id, status').eq('parent_id', parentId).eq('status', 'pending')),
     ])
     setRoster(r ?? [])
     setMyReqs(reqs ?? [])
@@ -64,10 +64,10 @@ export default function ParentHomePage({ session }) {
     // Who am I linked to? A failed read is NOT "no students linked": that
     // invites a parent to request a link they already have. Keep the last good
     // view; the 15 s poll tries again.
-    const { data: links, error: linkErr } = await supabase
+    const { data: links, error: linkErr } = await pagedRead(() => supabase
       .from('guardian_links')
-      .select('student_id')
-      .eq('parent_id', parentId)
+      .select('student_id', { count: 'exact' })
+      .eq('parent_id', parentId), 'parent_id', 'student_id')
     if (linkErr) { setFailed(true); return }
     const studentIds = (links ?? []).map(l => l.student_id)
 
@@ -77,8 +77,8 @@ export default function ParentHomePage({ session }) {
     // session open across LA midnight reads present here as it does on the
     // student's own tile.
     const recent = await Promise.all([
-      withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
-      supabase.from('profiles').select('id, full_name, nickname').eq('status', 'active').eq('approved', true),
+      withSessionPauses((pauseFields) => pagedRead(() => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO()))),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).eq('status', 'active').eq('approved', true)),
     ])
     if (recent.some(r => r.error)) { setFailed(true); return }
     const [{ data: recentEvents }, { data: active }] = recent
@@ -98,7 +98,7 @@ export default function ParentHomePage({ session }) {
 
     // Per-student detail.
     const results = await Promise.all([
-      supabase.from('profiles').select('id, full_name, nickname, subteams, avatar_url').in('id', studentIds),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, subteams, avatar_url', { count: 'exact' }).in('id', studentIds)),
       // Every page (src/fetchAllRows.js): a student's whole ledger passes the
       // API's 1000-row cap in a couple of years, two students sooner, and an
       // unranged read would drop rows from the season total without a word.

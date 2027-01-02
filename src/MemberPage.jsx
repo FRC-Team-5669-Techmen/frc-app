@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect } from 'react'
 import { useParams, Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -17,10 +18,10 @@ export default function MemberPage({ session, hasRole }) {
       .single()
       .then(({ data }) => setMember(data ?? { full_name: 'Unknown member', nickname: null, avatar_url: null, subteams: [], disciplines: [] }))
 
-    supabase
+    pagedRead(() => supabase
       .from('position_assignments')
       .select('position:positions(name, sort_order)')
-      .eq('member_id', id)
+      .eq('member_id', id), 'position_id', 'member_id')
       .then(({ data }) => setPositions(
         (data ?? [])
           .map(r => r.position)

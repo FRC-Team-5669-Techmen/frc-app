@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -47,8 +48,8 @@ export default function MatchSimPage({ session, hasRole = () => false }) {
 
   const load = useCallback(async () => {
     const [m, r, b, a, s] = await Promise.all([
-      supabase.from('profiles').select('id, full_name, nickname, approved, status').eq('approved', true).eq('status', 'active'),
-      supabase.from('member_roles').select('member_id, role'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, approved, status', { count: 'exact' }).eq('approved', true).eq('status', 'active')),
+      pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role'),
       supabase.from('batteries').select('id, label, status, charge_state'),
       supabase.from('auto_routines').select('id, name, active'),
       supabase.from('sim_matches').select('*').order('started_at', { ascending: false }).limit(60),

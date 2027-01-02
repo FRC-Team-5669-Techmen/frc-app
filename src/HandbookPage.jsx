@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 // The member handbook (/handbook): a quick reference, the whole handbook in
 // section order with search and a check (two questions) after each part, the
 // glossary, and signing.
@@ -387,20 +388,20 @@ export default function HandbookPage({ session, hasRole, publicView = false }) {
     let live = true
     async function load() {
       if (!userId) return
-      const { data, error } = await supabase.from('handbook_acknowledgments')
-        .select('signed_at, signer_role').eq('member_id', userId).eq('version', HANDBOOK_VERSION)
+      const { data, error } = await pagedRead(() => supabase.from('handbook_acknowledgments')
+        .select('signed_at, signer_role').eq('member_id', userId).eq('version', HANDBOOK_VERSION))
       if (!live) return
       if (error) { setSign({ state: isMissingTable(error) ? 'unavailable' : 'error', message: error.message }); return }
       const mine = (data ?? []).find(r => r.signer_role === signerRole)
       setSign(mine ? { state: 'signed', at: mine.signed_at } : { state: 'open' })
       if (isStaff) {
-        const { data: rows } = await supabase.from('handbook_acknowledgments')
+        const { data: rows } = await pagedRead(() => supabase.from('handbook_acknowledgments')
           .select('member_id, signer_role, signed_at, lessons_passed').eq('version', HANDBOOK_VERSION)
-          .order('signed_at', { ascending: false })
+          .order('signed_at', { ascending: false }))
         const ids = [...new Set((rows ?? []).map(r => r.member_id))]
         let names = {}
         if (ids.length) {
-          const { data: profs } = await supabase.from('profiles').select('id, full_name, nickname').in('id', ids)
+          const { data: profs } = await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids))
           names = Object.fromEntries((profs ?? []).map(p => [p.id, p.nickname || p.full_name || 'Member']))
         }
         if (live) setSigners((rows ?? []).map(r => ({ ...r, name: names[r.member_id] || 'Member' })))

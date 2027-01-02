@@ -112,20 +112,20 @@ Deno.serve(async (req) => {
 
   // Events from 30 days ago forward.
   const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
-  const { data: events, error: evErr } = await admin
+  const { data: events, error: evErr } = await allRows(() => admin
     .from('events')
     .select('id, title, kind, starts_at, ends_at, location, notes, updated_at')
     .gte('starts_at', cutoff)
-    .order('starts_at', { ascending: true })
+    .order('starts_at', { ascending: true }))
   if (evErr) return plain('Failed to load events', 500)
 
   let rows = events ?? []
   if (scope === 'mine') {
-    const { data: signups, error: signupErr } = await admin
+    const { data: signups, error: signupErr } = await allRows(() => admin
       .from('event_signups')
       .select('event_id')
       .eq('member_id', member.id)
-      .eq('response', 'going')
+      .eq('response', 'going'), 'event_id', 'member_id')
     if (signupErr) return plain('Failed to load RSVPs', 500)
     const going = new Set((signups ?? []).map((s) => s.event_id))
     rows = rows.filter((ev) => SHOP_OPEN_KINDS.includes(ev.kind) || going.has(ev.id))
@@ -173,3 +173,20 @@ Deno.serve(async (req) => {
     },
   })
 })
+
+// Single-file deployments cannot import the app's paginator. Use a stable last key
+// and advance by the number returned, including when the server lowers its cap.
+async function allRows(make: () => any, ...keys: string[]) {
+  const rows: any[] = []
+  for (let i = 0; i < 200; i++) {
+    let q = make()
+    if (typeof q.range !== 'function') return q
+    for (const k of keys.length ? keys : ['id']) q = q.order(k)
+    const { data, error, count } = await q.range(rows.length, rows.length + 999)
+    if (error) return { data: null, error }
+    if (!data?.length) return { data: rows, error: null }
+    rows.push(...data)
+    if (count === rows.length) return { data: rows, error: null }
+  }
+  return { data: null, error: new Error('Page limit exceeded') }
+}

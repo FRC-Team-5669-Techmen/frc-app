@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { fmtTime, fmtDay, SHOP_OPEN_KINDS } from './shopStatus'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import { visiblePoll } from './visiblePoll'
 import { isoToZoned, zonedToIso } from './eventHub'
 import { displayName } from './names'
@@ -115,7 +115,7 @@ export default function SchedulePage({ session, hasRole }) {
       fetchAllRows(() => supabase.from('event_signups').select('event_id, member_id, response, item, profiles(full_name, nickname)')
         .order('event_id').order('member_id')),
       // Job due dates — read-only surfacing on the calendar (this page never edits jobs).
-      supabase.from('tasks').select('id, title, due_date, status').not('due_date', 'is', null),
+      pagedRead(() => supabase.from('tasks').select('id, title, due_date, status').not('due_date', 'is', null)),
     ])
     if (request !== latest.current) return
     if (e1 || e2) { setReadError('Could not refresh the schedule. Trying again soon.'); return }

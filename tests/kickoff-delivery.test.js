@@ -39,6 +39,7 @@ function store(events = [kickoff]) {
       let rows = tables[table], single = false, duplicate = false
       const q = {
         select: () => q, order: () => q, maybeSingle() { single = true; return q },
+        range(i, j) { rows = rows.slice(i, j + 1); return q },
         in: (k, vs) => filter(k, v => vs.includes(v)), eq: (k, x) => filter(k, v => v === x),
         gt: (k, x) => filter(k, v => v > x), gte: (k, x) => filter(k, v => v >= x),
         lt: (k, x) => filter(k, v => v < x), lte: (k, x) => filter(k, v => v <= x),
@@ -48,7 +49,7 @@ function store(events = [kickoff]) {
           return q
         },
         then: resolve => resolve(this.drop === table ? { error: Error('offline') }
-          : duplicate ? { error: { code: '23505' } } : { data: single ? rows[0] : rows }),
+          : duplicate ? { error: { code: '23505' } } : { data: single ? rows[0] : rows.slice(0, 1000) }),
       }
       function filter(k, keep) { rows = rows.filter(row => keep(row[k])); return q }
       return q
@@ -141,4 +142,14 @@ test('mandatory and maybe overlap once, preference opt-out wins', async () => {
   db.tables.profiles[0].notification_prefs.event_reminder = true
   await remind(handler)
   expect(sent).toHaveLength(1)
+})
+
+test('the calendar includes the 1,001st event and its matching RSVP', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-01-08T18:00Z'))
+  const events = Array.from({ length: 1001 }, (_, i) => ({ ...kickoff, kind: 'competition', id: 'trip-' + i }))
+  const db = store(events)
+  db.tables.event_signups = events.map(e => ({ member_id: guest.id, event_id: e.id, response: 'going' }))
+  const ics = await (await feed(await edge('calendar-feed', db))).text()
+  expect(ics.match(/BEGIN:VEVENT/g)?.length).toBe(1001)
+  expect(ics).toContain('UID:trip-1000@')
 })

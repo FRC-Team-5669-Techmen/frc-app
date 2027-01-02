@@ -4,7 +4,7 @@ import { DialogPanel } from './Dialog'
 import { supabase } from './supabase'
 import { fmtHours, CATEGORIES, categoryLabel, categoryColor, DEFAULT_CATEGORY } from './hoursUtils'
 import { myHoursModel } from './myHoursModel'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import './MyHoursPage.css'
 
 const DAY_MS = 86_400_000
@@ -26,10 +26,10 @@ export default function MyHoursPage({ session }) {
   const [flagFor,  setFlagFor]  = useState(null)  // session being flagged for correction
 
   function loadCorrections(uid) {
-    return supabase.from('session_corrections')
+    return pagedRead(() => supabase.from('session_corrections')
       .select('id, checkin_id, checkout_id, note, status, resolution_note, created_at')
       .eq('member_id', uid)
-      .order('created_at', { ascending: false })
+      .order('created_at', { ascending: false }))
       .then(({ data }) => setCorrections(data ?? []))
   }
 
@@ -44,7 +44,7 @@ export default function MyHoursPage({ session }) {
       withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, type, event_time, category, manual_entry" + pauseFields).eq('user_id', uid).order('event_time').order('id'))),
       fetchAllRows(() => supabase.from('logged_hours').select('id, type, hours, date').eq('member_id', uid).eq('status', 'verified').order('id')),
       fetchAllRows(() => supabase.from('session_reviews').select('id, checkout_id, status').eq('user_id', uid).in('status', ['pending', 'voided']).order('id')),
-      supabase.from('hour_goals').select('member_id, season_id, target_hours, categories'),
+      pagedRead(() => supabase.from('hour_goals').select('member_id, season_id, target_hours, categories')),
       fetchAllRows(() => supabase.from('hour_adjustments').select('id, category, hours, reason, created_at').eq('member_id', uid).order('created_at', { ascending: false }).order('id')),
     ]).then(results => {
       if (!live) return

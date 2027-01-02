@@ -19,6 +19,7 @@
  *                              a fallback, since it is the same value and Vercel
  *                              hands every project variable to functions too.
  */
+import { fetchByIds, pagedRead } from '../../../src/fetchAllRows.js'
 import { createClient } from '@supabase/supabase-js'
 import { ConnectorUnavailable, notSetUp } from './errors.js'
 
@@ -231,7 +232,13 @@ export function supabaseConnectorBackend() {
     // ---- The user half: as the minted user. ----
 
     async rpc(session, fn, args) {
-      const { data, error } = await userClient(session.accessToken).rpc(fn, args)
+      // Only set-returning reads. Never replay a write or page a JSON object.
+      const client = userClient(session.accessToken)
+      const keys = ['team_attendance_summary', 'staff_standing_overview', 'staff_participation'].includes(fn)
+        ? ['member_id'] : ['driver_rating_scores', 'admin_get_members'].includes(fn) ? ['id'] : null
+      const { data, error } = await (keys
+        ? pagedRead(() => client.rpc(fn, args, { count: 'exact' }), ...keys)
+        : client.rpc(fn, args))
       if (error) return { data: null, error: dbError(error) }
       return { data, error: null }
     },
@@ -248,16 +255,27 @@ export function supabaseConnectorBackend() {
       return userClient(session.accessToken).functions.invoke('scouting-dispatch', { body })
     },
     async select(session, spec) {
-      let q = userClient(session.accessToken).from(spec.table).select(spec.columns.join(', '))
-      for (const [k, v] of Object.entries(spec.eq ?? {})) q = v === null ? q.is(k, null) : q.eq(k, v)
-      for (const [k, v] of Object.entries(spec.in ?? {})) q = q.in(k, v)
-      for (const [k, v] of Object.entries(spec.gte ?? {})) q = q.gte(k, v)
-      for (const [k, v] of Object.entries(spec.lte ?? {})) q = q.lte(k, v)
-      for (const [k, v] of Object.entries(spec.lt ?? {})) q = q.lt(k, v)
-      for (const [k, dir] of spec.order ?? []) q = q.order(k, { ascending: dir === 'asc' })
+      const client = userClient(session.accessToken)
+      const query = (filters = spec.in) => {
+        let q = client.from(spec.table).select(spec.columns.join(', '))
+        for (const [k, v] of Object.entries(spec.eq ?? {})) q = v === null ? q.is(k, null) : q.eq(k, v)
+        for (const [k, v] of Object.entries(filters ?? {})) q = q.in(k, v)
+        for (const [k, v] of Object.entries(spec.gte ?? {})) q = q.gte(k, v)
+        for (const [k, v] of Object.entries(spec.lte ?? {})) q = q.lte(k, v)
+        for (const [k, v] of Object.entries(spec.lt ?? {})) q = q.lt(k, v)
+        for (const [k, dir] of spec.order ?? []) q = q.order(k, { ascending: dir === 'asc' })
+        return q
+      }
+      // Internal aggregates need every row. User-sized previews retain their offset and limit.
+      const keys = { event_signups: ['event_id', 'member_id'], hub_day_answers: ['invite_id', 'day_id'],
+        hub_responses: ['invite_id'], robot_match_sync_files: ['file_name'] }[spec.table] ?? ['id']
+      const large = Object.entries(spec.in ?? {}).find(([, values]) => values.length > 100)
+      const read = filters => pagedRead(() => query(filters), ...keys)
       const offset = spec.offset ?? 0
       const limit = spec.limit ?? 1000
-      const { data, error } = await q.range(offset, offset + limit - 1)
+      const { data, error } = await (spec.complete
+        ? large ? fetchByIds(large[1], ids => read({ ...spec.in, [large[0]]: ids })) : read()
+        : query().range(offset, offset + limit - 1))
       if (error) return { data: null, error: dbError(error) }
       return { data: data ?? [], error: null }
     },

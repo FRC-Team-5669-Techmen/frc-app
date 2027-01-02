@@ -89,7 +89,7 @@ export async function resolveEvent(ctx, q) {
   const to = new Date(laMidnightMs(addDays(today, 90))).toISOString()
   const r = await ctx.backend.select(ctx.session, {
     table: 'events', columns: ['id', 'title', 'kind', 'starts_at', 'ends_at', 'location', 'notes', 'rsvp_enabled', 'capacity', 'mandatory'],
-    gte: { starts_at: from }, lte: { starts_at: to }, order: [['starts_at', 'asc']], limit: 500,
+    gte: { starts_at: from }, lte: { starts_at: to }, order: [['starts_at', 'asc']], complete: true,
   })
   if (r.error) return { status: 'refused', message: r.error.message }
   let hits
@@ -127,7 +127,7 @@ export async function resolveSignout(ctx, q) {
 
 /** A battery from its label ("B07", "b7", "7"), against what his account can read (0026). */
 export async function resolveBattery(ctx, q) {
-  const r = await ctx.backend.select(ctx.session, { table: 'batteries', columns: ['id', 'label', 'status', 'charge_state'], limit: 500 })
+  const r = await ctx.backend.select(ctx.session, { table: 'batteries', columns: ['id', 'label', 'status', 'charge_state'], complete: true })
   if (r.error) return { status: r.error.code && ['42P01', 'PGRST205'].includes(r.error.code) ? 'not_set_up' : 'refused', message: r.error.code && ['42P01', 'PGRST205'].includes(r.error.code) ? 'The battery log is not set up yet: its SQL has not been pasted into Supabase. Nothing was changed.' : r.error.message }
   const key = (s) => String(s ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]*)0+(\d)/, '$1$2')
   const want = key(q)
@@ -162,7 +162,7 @@ export async function resolveMembers(ctx, q) {
 
 /** One auto routine by its name (ledger 0024); active routines win a tie. */
 export async function resolveRoutine(ctx, q) {
-  const r = await ctx.backend.select(ctx.session, { table: 'auto_routines', columns: ['id', 'name', 'active'], limit: 500 })
+  const r = await ctx.backend.select(ctx.session, { table: 'auto_routines', columns: ['id', 'name', 'active'], complete: true })
   if (r.error) return { status: r.error.code && ['42P01', 'PGRST205'].includes(r.error.code) ? 'not_set_up' : 'refused', message: r.error.code && ['42P01', 'PGRST205'].includes(r.error.code) ? 'The auto routine log is not set up yet. Nothing was changed.' : r.error.message }
   const want = norm(q)
   if (!want) return { status: 'not_found', message: 'Which auto routine? Ask him for its name.' }
@@ -186,7 +186,7 @@ export async function resolveRobotMatch(ctx, q) {
   const cols = ['id', 'match_label', 'kind', 'started_at', 'driver_id', 'file_name']
   const r = UUID.test(s)
     ? await ctx.backend.select(ctx.session, { table: 'robot_matches', columns: cols, eq: { id: s }, limit: 1 })
-    : await ctx.backend.select(ctx.session, { table: 'robot_matches', columns: cols, order: [['started_at', 'desc']], limit: 2000 })
+    : await ctx.backend.select(ctx.session, { table: 'robot_matches', columns: cols, order: [['started_at', 'desc']], complete: true })
   if (r.error) return { status: ['42P01', 'PGRST205'].includes(r.error.code) ? 'not_set_up' : 'refused', message: ['42P01', 'PGRST205'].includes(r.error.code) ? 'The match log is not set up yet: its SQL has not been applied. Nothing was changed.' : r.error.message }
   const hits = UUID.test(s) ? r.data : r.data.filter((m) => norm(m.match_label) === norm(s) || norm(m.file_name) === norm(s))
   if (hits.length === 1) return { match: hits[0] }

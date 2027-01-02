@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -34,12 +35,12 @@ export default function AutosPage({ session, hasRole = () => false }) {
   const load = useCallback(async () => {
     const [a, r, b] = await Promise.all([
       supabase.from('auto_routines').select('*'),
-      supabase.from('auto_runs').select('*').order('ran_at', { ascending: false }).limit(2000),
+      pagedRead(() => supabase.from('auto_runs').select('*').order('ran_at', { ascending: false })),
       supabase.from('batteries').select('id, label, status'),
     ])
     if (a.error || r.error) { const e = a.error || r.error; setS({ loading: false, missing: isSchemaMissing(e), error: isSchemaMissing(e) ? null : e }); return }
     const ids = [...new Set((r.data ?? []).map((x) => x.member_id))]
-    const p = ids.length ? await supabase.from('profiles').select('id, full_name, nickname').in('id', ids) : { data: [] }
+    const p = ids.length ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids)) : { data: [] }
     setS({ loading: false, routines: a.data ?? [], runs: r.data ?? [], batteries: (b.data ?? []).filter((x) => x.status !== 'retired'), names: new Map((p.data ?? []).map((x) => [x.id, displayName(x)])) })
   }, [])
   useEffect(() => { if (!parentOnly) load() }, [load, parentOnly])

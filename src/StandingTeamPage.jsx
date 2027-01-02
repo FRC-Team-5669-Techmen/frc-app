@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -30,7 +31,7 @@ export default function StandingTeamPage({ hasRole = () => false }) {
   const reload = useCallback(async () => {
     const [o, { data: profs }] = await Promise.all([
       loadOverview(supabase),
-      supabase.from('profiles').select('id, full_name, nickname'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' })),
     ])
     setOv(o)
     setNames(new Map((profs ?? []).map((p) => [p.id, displayName(p)])))
@@ -146,8 +147,8 @@ function Absences({ nameOf, act, tick }) {
   const [list, setList] = useState(null)
   const [notes, setNotes] = useState({})
   useEffect(() => {
-    supabase.from('absence_requests').select('id, member_id, reason, emergency, note, requested_at, events(title, starts_at)')
-      .eq('status', 'pending').order('requested_at').then(({ data }) => setList(data ?? []))
+    pagedRead(() => supabase.from('absence_requests').select('id, member_id, reason, emergency, note, requested_at, events(title, starts_at)')
+      .eq('status', 'pending').order('requested_at')).then(({ data }) => setList(data ?? []))
   }, [tick])
   if (!list) return <p className="st-muted">Loading…</p>
   if (!list.length) return <p className="st-muted">No absence requests waiting.</p>
@@ -168,8 +169,8 @@ function Absences({ nameOf, act, tick }) {
 function Confirm({ nameOf, act, isAdmin, tick }) {
   const [list, setList] = useState(null)
   useEffect(() => {
-    supabase.from('standing_records').select('*').or('status.eq.proposed,and(status.eq.open,confirmed_at.is.null)')
-      .order('created_at').then(({ data }) => setList(data ?? []))
+    pagedRead(() => supabase.from('standing_records').select('*').or('status.eq.proposed,and(status.eq.open,confirmed_at.is.null)')
+      .order('created_at')).then(({ data }) => setList(data ?? []))
   }, [tick])
   if (!list) return <p className="st-muted">Loading…</p>
   if (!list.length) return <p className="st-muted">Nothing to confirm.</p>
@@ -279,7 +280,7 @@ function Weeks({ act, tick }) {
   const [kind, setKind] = useState('break')
   const [note, setNote] = useState('')
   useEffect(() => {
-    supabase.from('team_weeks').select('*').gte('week_start', laToday()).order('week_start').then(({ data }) => setList(data ?? []))
+    pagedRead(() => supabase.from('team_weeks').select('*').gte('week_start', laToday()).order('week_start'), 'week_start').then(({ data }) => setList(data ?? []))
   }, [tick])
   return (
     <section className="st-card">
@@ -358,7 +359,7 @@ function Settings({ act, tick }) {
   const [events, setEvents] = useState([])
   useEffect(() => {
     supabase.from('standing_settings').select('*').maybeSingle().then(({ data }) => setS(data))
-    supabase.from('events').select('id, title, starts_at').in('kind', ['meeting', 'other', 'training']).gte('starts_at', new Date(Date.now() - 200 * 864e5).toISOString()).order('starts_at').then(({ data }) => setEvents(data ?? []))
+    pagedRead(() => supabase.from('events').select('id, title, starts_at').in('kind', ['meeting', 'other', 'training']).gte('starts_at', new Date(Date.now() - 200 * 864e5).toISOString()).order('starts_at')).then(({ data }) => setEvents(data ?? []))
   }, [tick])
   if (!s) return <p className="st-muted">Loading…</p>
   const set = (k) => (e) => setS({ ...s, [k]: e.target.value })

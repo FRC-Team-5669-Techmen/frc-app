@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 // Per-member capabilities: things an admin grants ONE person on the roster, on
 // top of whatever their role already allows. The first is 'events.create'
 // (Mr. Pina, 2026-09-03: "I need to be able to give student permissions to
@@ -156,10 +157,10 @@ export function grantsByMember(rows) {
 export async function loadMyCapabilities(client, memberId) {
   if (!client || !memberId) return { capabilities: [], state: 'ok', error: null }
   try {
-    const { data, error } = await client
+    const { data, error } = await pagedRead(() => client
       .from('member_permissions')
       .select('capability')
-      .eq('member_id', memberId)
+      .eq('member_id', memberId), 'member_id', 'capability')
     if (error) return { capabilities: [], state: isSchemaMissing(error) ? 'missing' : 'error', error }
     const caps = [...new Set((data ?? []).map(r => r.capability).filter(Boolean))].sort()
     return { capabilities: caps, state: 'ok', error: null }
@@ -171,9 +172,9 @@ export async function loadMyCapabilities(client, memberId) {
 // Every grant, for the admin roster (staff may read all rows). Never throws.
 export async function loadAllGrants(client) {
   try {
-    const { data, error } = await client
+    const { data, error } = await pagedRead(() => client
       .from('member_permissions')
-      .select('member_id, capability, granted_at')
+      .select('member_id, capability, granted_at'), 'member_id', 'capability')
     if (error) return { byMember: {}, state: isSchemaMissing(error) ? 'missing' : 'error', error }
     return { byMember: grantsByMember(data), state: 'ok', error: null }
   } catch (e) {

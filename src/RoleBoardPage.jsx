@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -167,8 +168,8 @@ function CellSheet({ slot, cell, staff, uid, busy, onClose, onAsk, onTakeBack, o
   useEffect(() => {
     if (!staff || members) return
     Promise.all([
-      supabase.from('profiles').select('id, full_name, nickname, approved, status').eq('approved', true),
-      supabase.from('member_roles').select('member_id, role'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, approved, status', { count: 'exact' }).eq('approved', true)),
+      pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role'),
     ]).then(([r, mr]) => setMembers(teamRoster(r.data, mr.error ? null : mr.data).map((p) => ({ id: p.id, name: p.name }))))
   }, [staff, members])
   const inBox = new Set(cell.requests.map((r) => r.member_id))

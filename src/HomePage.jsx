@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { fmtDuration, sessionsFromEvents, breakdownFromSessions, laDateKey, isSessionCounted } from './hoursUtils'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import { weeklyHours } from './weeklyHours'
 import { useGlance } from './useGlance'
 import { fmtTime, fmtDay } from './shopStatus'
@@ -85,7 +85,7 @@ function useTileMetrics(uid, isStaff, email, isAdmin = false) {
         const me = normEmail(email)
         const [openJobs, myClaims, mine, total] = await Promise.all([
           supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-          supabase.from('task_claims').select('status').eq('member_id', uid).in('status', ['claimed', 'submitted']),
+          pagedRead(() => supabase.from('task_claims').select('status').eq('member_id', uid).in('status', ['claimed', 'submitted']), 'task_id', 'member_id'),
           // The member's OWN IDEA rows, by sign-in email (decision 33).
           me
             ? supabase.from('idea_cert_holders').select('code, status, expires_at').eq('email', me)
@@ -439,7 +439,7 @@ function useDoThisNow(uid, isStaff) {
     const [extras, notices, surveys, boards, meet] = await Promise.all([
       isStaff ? Promise.resolve({ data: null }) : supabase.rpc('member_extras', { p_member: uid }),
       supabase.from('member_notices').select('id, kind, title, created_at, read_at').eq('member_id', uid).eq('kind', 'signup').is('read_at', null).order('created_at', { ascending: false }).limit(10),
-      isStaff ? Promise.resolve({ data: [] }) : supabase.from('surveys').select('id, title, opens_at, closes_at, is_open').eq('is_open', true),
+      isStaff ? Promise.resolve({ data: [] }) : pagedRead(() => supabase.from('surveys').select('id, title, opens_at, closes_at, is_open').eq('is_open', true)),
       supabase.rpc('role_board_open_events'),
       // Meet a team (0035): students only; missing before the migration, then nothing shows.
       isStaff ? Promise.resolve({ data: [] }) : supabase.rpc('meet_team_todo'),

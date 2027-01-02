@@ -11,6 +11,8 @@
 // Seed: the handbook's first version; SAFE-1 and RESP-1 required for all;
 // Riley's emergency information on file; Programming rated yellow this week.
 
+import { isSessionCounted, sessionsFromEvents, laDateKey } from '../../../hoursUtils.js'
+
 const D = 24 * 3_600_000
 const ms = (now) => (now instanceof Date ? now.getTime() : typeof now === 'number' ? now : Date.now())
 const iso = (t) => new Date(t).toISOString()
@@ -176,7 +178,15 @@ export default {
       if (!(m === user?.id || isStaff(persona) || linked(db, user?.id, m))) return refuse('Not allowed', '42501')
       const o = onboarding(db, m, now)
       const tr = training(db, m, now)
-      const sy = (() => { const t = new Date(ms(now)); return `${t.getMonth() >= 7 ? t.getFullYear() : t.getFullYear() - 1}-08-01` })()
+      const day = laDateKey(ms(now))
+      const sy = (Number(day.slice(0, 4)) - (day.slice(5, 7) < '08' ? 1 : 0)) + '-08-01'
+      const excluded = new Set(rows(db, 'session_reviews').filter(r => ['pending','voided'].includes(r.status)).map(r => r.checkout_id))
+      const signed = sessionsFromEvents(rows(db, 'attendance_events').filter(e => e.user_id === m))
+        .filter(s => !s.open && s.category === 'volunteer' && laDateKey(s.inTime) >= sy && isSessionCounted(s, excluded))
+        .reduce((n, s) => n + s.ms / 3600000, 0)
+      const logged = rows(db, 'logged_hours').filter(l => l.member_id === m && l.status === 'verified' && l.date >= sy && ['volunteer','volunteering','outreach'].includes(l.type))
+        .reduce((n, l) => n + Number(l.hours), 0)
+      const volunteer = Math.round((signed + logged) * 10) / 10
       const letter = [
         { key: 'standing', label: 'A full season with no meetings or hours probation', met: !rows(db, 'standing_records').some((r) => r.member_id === m && r.status !== 'dismissed' && r.opened_on >= sy && ['meetings', 'hours', 'removal'].includes(r.kind)) },
         { key: 'build_hours', label: '10 signed-in hours every build-season week', met: true, detail: '0 short weeks' },
@@ -185,7 +195,7 @@ export default {
         { key: 'conduct', label: 'At most one safety violation and no written warning', met: rows(db, 'safety_violations').filter((v) => v.member_id === m).length <= 1 && !rows(db, 'discipline_records').some((d) => d.member_id === m && d.level !== 'verbal') },
         { key: 'grades', label: 'A 2.0 GPA or higher at every grade check', met: !rows(db, 'grade_checks').some((g) => g.member_id === m && g.below) },
         { key: 'training', label: 'SAFE-1, RESP-1 and sub-team training complete', met: tr.every((x) => !x.required || x.held) },
-        { key: 'volunteer', label: '10 volunteer hours, FLL included', met: false, detail: 'not counted in fixture mode' },
+        { key: 'volunteer', label: '10 volunteer hours, FLL included', met: volunteer >= 10, detail: volunteer + ' hours' },
         { key: 'contribution', label: 'A clear contribution to your sub-team, confirmed by its lead and a mentor', met: rows(db, 'letter_contributions').some((l) => l.member_id === m && l.season_start === sy) },
       ]
       return ok({ onboarding: o, training: tr, letter, shop_tools: !isStudent(db, m) || o.done,

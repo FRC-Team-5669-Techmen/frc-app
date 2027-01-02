@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useCallback } from 'react'
 import { visiblePoll } from './visiblePoll'
@@ -27,7 +28,7 @@ export function useGlance() {
         .gte('ends_at', todayISO).order('starts_at', { ascending: true }).limit(50),
       // Presence reads from presenceSinceISO(), not today: a session open across
       // LA midnight still counts, as it does on the member's own tile.
-      withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
+      withSessionPauses((pauseFields) => pagedRead(() => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO()))),
     ])
 
     // One dropped poll on shop Wi-Fi keeps what was read last; only a load that

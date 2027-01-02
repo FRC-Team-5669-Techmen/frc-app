@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -599,7 +600,7 @@ function Setup({ eventId, ov, reload }) {
       supabase.from('hub_events').select('*').eq('id', eventId).single(),
       supabase.from('hub_days').select('*').eq('event_id', eventId).order('day_date'),
       supabase.from('hub_meals').select('*').eq('event_id', eventId).order('starts_at'),
-      supabase.from('member_roles').select('member_id, role').in('role', ['mentor', 'lead', 'admin']),
+      pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }).in('role', ['mentor', 'lead', 'admin']), 'member_id', 'role'),
     ])
     // A failed read must not look like a trip with no days or meals: staff
     // would add the days again. Keep what is on screen and say so instead.
@@ -610,7 +611,7 @@ function Setup({ eventId, ov, reload }) {
     setMeals(m.data ?? [])
     const ids = [...new Set((roles.data ?? []).map((r) => r.member_id))]
     if (ids.length) {
-      const { data: people } = await supabase.from('profiles').select('id, full_name, nickname').in('id', ids)
+      const { data: people } = await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids))
       // The captain picker names staff (leads are students too) from their
       // profile, which can hold a sign-in email. Never show one; the board
       // names the chosen captain through _hub_student_name (0010).

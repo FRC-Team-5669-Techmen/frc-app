@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
 import { displayName } from './names'
@@ -17,16 +18,14 @@ export default function ActivityPage({ hasRole = () => false }) {
 
   // Today is the shop's day: from Los Angeles midnight, whatever zone the
   // viewing device is in (a device set to UTC started "today" at 5 PM PDT).
-  // Bounded to one day of the team's events, so it stays far under the API's
-  // row cap and needs no paging.
   const load = useCallback(async () => {
     const start = new Date(laMidnightMs(laDateKey(Date.now())))
-    const { data, error } = await supabase
+    const { data, error } = await pagedRead(() => supabase
       .from('attendance_events')
       // Two FKs point at profiles now (user_id, overridden_by) so name the FK
       .select('id, type, event_time, location, overridden_by, member:profiles!attendance_events_user_fkey(full_name, nickname)')
       .gte('event_time', start.toISOString())
-      .order('event_time', { ascending: false })
+      .order('event_time', { ascending: false }))
     if (error) { setPageError(error.message); setEvents([]); return }
     setEvents(data ?? [])
   }, [])
@@ -34,7 +33,7 @@ export default function ActivityPage({ hasRole = () => false }) {
   useEffect(() => {
     if (!isStaff) return
     load()
-    supabase.from('profiles').select('id, full_name, nickname').order('full_name')
+    pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).order('full_name'))
       .then(({ data }) => setMembers(data ?? []))
 
     const timer = setInterval(load, 60_000)

@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
@@ -53,7 +54,7 @@ export default function RosterParticipation({ onChange = () => {} }) {
   const [busy, setBusy] = useState(false)
   const [missing, setMissing] = useState(false)
   async function load() {
-    const [r, p] = await Promise.all([supabase.rpc('staff_participation'), supabase.from('profiles').select('id, full_name, nickname, status')])
+    const [r, p] = await Promise.all([pagedRead(() => supabase.rpc('staff_participation', {}, { count: 'exact' }), 'member_id'), pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, status', { count: 'exact' }))])
     setLoaded(true)
     if (r.error || p.error) { const e = r.error || p.error; setMissing(isSchemaMissing(e)); setError(e.message); return }
     setRows(r.data ?? []); setMembers(p.data ?? []); setError('')

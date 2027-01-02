@@ -30,24 +30,24 @@ export function summarizeEntries(entries) {
   }
 }
 
-// -> { approvedIds: Set, approvedHours, error }. One round trip either way.
+// -> { approvedIds: Set, approvedHours, error }. Bound each receipt and the legacy fallback URL.
 export async function approveAllLoggedHours(client, ids, uid, now = new Date()) {
   const list = [...new Set(ids ?? [])]
-  if (!list.length) return { approvedIds: new Set(), approvedHours: 0, error: null }
-  const { data, error } = await writeVia(client, 'staff_approve_logged_hours', { p_entries: list },
-    { table: 'logged_hours', op: 'update',
-      values: { status: 'verified', verified_by: uid, verified_at: now.toISOString() },
-      eq: { status: 'pending' }, in: { id: list }, select: 'id, hours' })
-  if (error) return { approvedIds: new Set(), approvedHours: 0, error }
-  const rows = Array.isArray(data) ? data : []
-  // Only ids that were asked for count, so a stray row can never inflate it.
-  const asked = new Set(list)
-  const approved = rows.filter((r) => asked.has(r.id))
-  return {
-    approvedIds: new Set(approved.map((r) => r.id)),
-    approvedHours: approved.reduce((s, r) => s + (Number(r.hours) || 0), 0),
-    error: null,
+  const result = { approvedIds: new Set(), approvedHours: 0, error: null }
+  for (let i = 0; i < list.length; i += 100) {
+    const batch = list.slice(i, i + 100)
+    const { data, error } = await writeVia(client, 'staff_approve_logged_hours', { p_entries: batch },
+      { table: 'logged_hours', op: 'update',
+        values: { status: 'verified', verified_by: uid, verified_at: now.toISOString() },
+        eq: { status: 'pending' }, in: { id: batch }, select: 'id, hours' })
+    if (error) return { ...result, error }
+    for (const r of data ?? []) {
+      if (!batch.includes(r.id) || result.approvedIds.has(r.id)) continue
+      result.approvedIds.add(r.id)
+      result.approvedHours += Number(r.hours) || 0
+    }
   }
+  return result
 }
 
 // The result line. `entries` is what was shown when the confirm was tapped;
@@ -56,6 +56,7 @@ export async function approveAllLoggedHours(client, ids, uid, now = new Date()) 
 export function bulkResultText(entries, result, nameOf = () => 'Member') {
   const shown = entries ?? []
   if (result.error) {
+    if (result.approvedIds.size) return { ok: false, text: `Approved ${result.approvedIds.size} entries before the error. Check the pending list before trying again.` }
     const code = result.error.code ? ` (${result.error.code})` : ''
     return { ok: false, text: `Not approved${code}: ${result.error.message ?? 'try again'}. Nothing changed.` }
   }

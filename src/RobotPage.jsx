@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { batteryBoard } from './batteries'
@@ -24,18 +25,18 @@ export default function RobotPage({ session, hasRole = () => false }) {
     const me = normEmail(session?.user?.email)
     Promise.all([
       supabase.from('batteries').select('id, label, status, charge_state'),
-      supabase.from('battery_runs').select('battery_id, ran_at, kind, voltage_before, resistance_mohm, brownout').order('ran_at', { ascending: false }).limit(2000),
+      pagedRead(() => supabase.from('battery_runs').select('battery_id, ran_at, kind, voltage_before, resistance_mohm, brownout').order('ran_at', { ascending: false })),
       supabase.from('tasks').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-      uid ? supabase.from('task_claims').select('status').eq('member_id', uid).in('status', ['claimed', 'submitted']) : Promise.resolve({ data: [] }),
-      supabase.from('subteam_status_reports').select('subteam, status, week_start').gte('week_start', since),
+      uid ? pagedRead(() => supabase.from('task_claims').select('status').eq('member_id', uid).in('status', ['claimed', 'submitted']), 'task_id', 'member_id') : Promise.resolve({ data: [] }),
+      pagedRead(() => supabase.from('subteam_status_reports').select('subteam, status, week_start').gte('week_start', since)),
       me ? supabase.from('idea_cert_holders').select('code, status, expires_at').eq('email', me) : Promise.resolve({ data: [] }),
       supabase.from('auto_routines').select('id, name, active'),
-      supabase.from('auto_runs').select('routine_id, result, ran_at').order('ran_at', { ascending: false }).limit(1000),
+      pagedRead(() => supabase.from('auto_runs').select('routine_id, result, ran_at').order('ran_at', { ascending: false })),
       supabase.from('sim_matches').select('id, started_at').order('started_at', { ascending: false }).limit(50),
-      supabase.from('drive_sessions').select('member_id, session_date, minutes, kind, sim_score, voided_at').limit(5000),
-      supabase.rpc('driver_rating_scores'),
+      pagedRead(() => supabase.from('drive_sessions').select('member_id, session_date, minutes, kind, sim_score, voided_at')),
+      pagedRead(() => supabase.rpc('driver_rating_scores', {}, { count: 'exact' })),
       supabase.from('seasons').select('id, name, start_date, end_date'),
-      supabase.from('hp_attempts').select('member_id, attempt_date, drill, made, attempted, made_inactive, seconds, voided_at, created_at').limit(5000),
+      pagedRead(() => supabase.from('hp_attempts').select('member_id, attempt_date, drill, made, attempted, made_inactive, seconds, voided_at, created_at')),
       supabase.from('robot_matches').select('id, started_at, kind', { count: 'exact' }).order('started_at', { ascending: false }).limit(1),
     ]).then(([b, r, open, mine, st, certs, ar, au, sm, ds, dr, se, hp, rm]) => {
       if (!live) return

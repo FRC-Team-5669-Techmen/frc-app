@@ -247,9 +247,9 @@ const ROBOT_MATCH_COLUMNS = ['id', 'source', 'file_name', 'kind', 'started_at', 
 async function robotMatchContext(ctx) {
   if (ctx.cache.has('robot_matches')) return ctx.cache.get('robot_matches')
   const [m, b, r, e] = await Promise.all([
-    ctx.backend.select(ctx.session, { table: 'robot_matches', columns: ROBOT_MATCH_COLUMNS, order: [['started_at', 'desc']], limit: 2000 }),
-    ctx.backend.select(ctx.session, { table: 'batteries', columns: ['id', 'label', 'status'], limit: 500 }),
-    ctx.backend.select(ctx.session, { table: 'auto_routines', columns: ['id', 'name', 'active'], limit: 500 }),
+    ctx.backend.select(ctx.session, { table: 'robot_matches', columns: ROBOT_MATCH_COLUMNS, order: [['started_at', 'desc']], complete: true }),
+    ctx.backend.select(ctx.session, { table: 'batteries', columns: ['id', 'label', 'status'], complete: true }),
+    ctx.backend.select(ctx.session, { table: 'auto_routines', columns: ['id', 'name', 'active'], complete: true }),
     ctx.backend.select(ctx.session, { table: 'events', columns: ['id', 'title', 'kind', 'starts_at', 'ends_at'], eq: { kind: 'competition' }, order: [['starts_at', 'desc']], limit: 60 }),
   ])
   if (m.error) return isSchemaMissing(m.error) ? notSetUp('The match log') : { status: 'refused', message: m.error.message }
@@ -273,7 +273,7 @@ async function robotMatchContext(ctx) {
 async function robotAutoImportStatus(ctx) {
   const [st, files] = await Promise.all([
     ctx.backend.select(ctx.session, { table: 'robot_match_sync', columns: ['enabled', 'last_checked_at', 'last_change_at', 'last_commit', 'last_imported_at', 'last_imported_count', 'last_error'], limit: 1 }),
-    ctx.backend.select(ctx.session, { table: 'robot_match_sync_files', columns: ['file_name', 'status', 'error', 'needs', 'match_id', 'tries', 'last_tried_at'], order: [['last_tried_at', 'desc']], limit: 200 }),
+    ctx.backend.select(ctx.session, { table: 'robot_match_sync_files', columns: ['file_name', 'status', 'error', 'needs', 'match_id', 'tries', 'last_tried_at'], order: [['last_tried_at', 'desc']], complete: true }),
   ])
   if (st.error || !st.data?.[0]) return null
   const x = syncSummary(st.data[0], files.error ? [] : files.data)
@@ -330,7 +330,7 @@ async function robotImportPlan(ctx, a, resolved) {
     if (got.error || got.missing) return { plans: [], note: got.error ?? 'The robot has not pushed a battery history yet.' }
     const parsed = parseBatteryHistory(got.text)
     if (parsed.error) return { plans: [], note: parsed.error }
-    const runs = await ctx.backend.select(ctx.session, { table: 'battery_runs', columns: ['battery_id', 'kind', 'ran_at'], eq: { kind: 'bench_test' }, limit: 3000 })
+    const runs = await ctx.backend.select(ctx.session, { table: 'battery_runs', columns: ['battery_id', 'kind', 'ran_at'], eq: { kind: 'bench_test' }, complete: true })
     return { plans: planLoadTests(parsed.rows, { batteries: c.batteries, runs: runs.data ?? [], now: ctx.now() }) }
   }
   const describeLoad = (p) => ({ battery: p.battery?.label ?? p.typed ?? null, at: p.at ? laClock(p.at) : p.time, robot_resistance_mohm: p.resistance, status: p.status, ...(p.reason ? { reason: p.reason } : {}) })
@@ -388,19 +388,19 @@ const READS = {
   async scouting_event(ctx, a) {
     const resolved = await RESOLVERS.event(ctx, a.event)
     if (!resolved.event) return resolved
-    const spec = { table: 'scouting_records', columns: ['*'], eq: { event_id: resolved.event.id }, order: [['updated_at', 'desc']], limit: 1000 }
+    const spec = { table: 'scouting_records', columns: ['*'], eq: { event_id: resolved.event.id }, order: [['updated_at', 'desc']], complete: true }
     const records = await ctx.backend.select(ctx.session, spec)
     if (records.error) return isSchemaMissing(records.error) ? notSetUp('Scouting') : { status: 'refused', message: records.error.message }
-    const delivery = await ctx.backend.select(ctx.session, { table: 'scouting_delivery', columns: ['*'], eq: { event_id: resolved.event.id }, limit: 1000 })
+    const delivery = await ctx.backend.select(ctx.session, { table: 'scouting_delivery', columns: ['*'], eq: { event_id: resolved.event.id }, complete: true })
     return { status: 'ok', event: resolved.event, records: records.data, delivery: delivery.error ? [] : delivery.data,
-      truncated: records.data.length === 1000, delivery_error: delivery.error ? 'Delivery status unavailable.' : null,
+      truncated: false, delivery_error: delivery.error ? 'Delivery status unavailable.' : null,
       note: 'Claims, observations, official alliance results and statistical estimates are distinct evidence. Missing observations are not failures.' }
   },
   // The same computation as the page (src/scouting/board.js), read as the admin.
   async pick_board(ctx, a) {
     const resolved = await RESOLVERS.event(ctx, a.event)
     if (!resolved.event) return resolved
-    const records = await ctx.backend.select(ctx.session, { table: 'scouting_records', columns: ['*'], eq: { event_id: resolved.event.id }, limit: 5000 })
+    const records = await ctx.backend.select(ctx.session, { table: 'scouting_records', columns: ['*'], eq: { event_id: resolved.event.id }, complete: true })
     if (records.error) return isSchemaMissing(records.error) ? notSetUp('Scouting') : { status: 'refused', message: records.error.message }
     const b = await ctx.backend.rpc(ctx.session, 'scouting_pick_board_get', { p_event: resolved.event.id })
     const shared = !b.error
@@ -526,8 +526,8 @@ const READS = {
     const today = laDateKey(ctx.now())
     const since = new Date(laMidnightMs(today) - 26 * 3600_000).toISOString()
     const [ev, pend, list] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'attendance_events', columns: ['id', 'user_id', 'type', 'event_time', 'category', 'location'], gte: { event_time: since }, order: [['event_time', 'asc']], limit: 5000 }),
-      ctx.backend.select(ctx.session, { table: 'signout_requests', columns: ['id', 'member_id', 'note', 'requested_at'], eq: { status: 'pending' }, order: [['requested_at', 'asc']], limit: 200 }),
+      ctx.backend.select(ctx.session, { table: 'attendance_events', columns: ['id', 'user_id', 'type', 'event_time', 'category', 'location'], gte: { event_time: since }, order: [['event_time', 'asc']], complete: true }),
+      ctx.backend.select(ctx.session, { table: 'signout_requests', columns: ['id', 'member_id', 'note', 'requested_at'], eq: { status: 'pending' }, order: [['requested_at', 'asc']], complete: true }),
       roster(ctx),
     ])
     if (ev.error) return { status: 'refused', message: ev.error.message }
@@ -585,7 +585,7 @@ const READS = {
     const r = await ctx.backend.select(ctx.session, {
       table: 'events', columns: ['id', 'title', 'kind', 'starts_at', 'ends_at', 'location', 'notes'],
       lt: { starts_at: new Date(laMidnightMs(addDays(to, 1))).toISOString() }, gte: { ends_at: new Date(laMidnightMs(from)).toISOString() },
-      order: [['starts_at', 'asc']], limit: 300,
+      order: [['starts_at', 'asc']], complete: true,
     })
     if (r.error) return { status: 'refused', message: r.error.message }
     return {
@@ -671,7 +671,7 @@ const READS = {
     const ev = await RESOLVERS.event(ctx, a.event)
     if (!ev.event) return ev
     const [s, list] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'event_signups', columns: ['member_id', 'response', 'item', 'updated_at'], eq: { event_id: ev.event.id }, limit: 1000 }),
+      ctx.backend.select(ctx.session, { table: 'event_signups', columns: ['member_id', 'response', 'item', 'updated_at'], eq: { event_id: ev.event.id }, complete: true }),
       roster(ctx),
     ])
     if (s.error) return { status: 'refused', message: s.error.message }
@@ -700,11 +700,11 @@ const READS = {
     const picked = await pickTrip(ctx, a.trip)
     if (!picked.trip) return picked
     const trip = picked.trip
-    const inv = await ctx.backend.select(ctx.session, { table: 'hub_invites', columns: ['id', 'student_id', 'emails'], eq: { event_id: trip.id }, limit: 1000 })
+    const inv = await ctx.backend.select(ctx.session, { table: 'hub_invites', columns: ['id', 'student_id', 'emails'], eq: { event_id: trip.id }, complete: true })
     if (inv.error) return isSchemaMissing(inv.error) ? notSetUp('The trip hub') : { status: 'refused', message: inv.error.message }
     const ids = inv.data.map((i) => i.id)
     const resp = ids.length
-      ? await ctx.backend.select(ctx.session, { table: 'hub_responses', columns: ['invite_id', 'first_reg_done', 'school_form_done', 'parent_name'], in: { invite_id: ids }, limit: 1000 })
+      ? await ctx.backend.select(ctx.session, { table: 'hub_responses', columns: ['invite_id', 'first_reg_done', 'school_form_done', 'parent_name'], in: { invite_id: ids }, complete: true })
       : { data: [], error: null }
     if (resp.error) return { status: 'refused', message: resp.error.message }
     const list = await roster(ctx)
@@ -738,15 +738,15 @@ const READS = {
     const want = a.day ? pickTripDays(days, a.day) : { days }
     if (!want.days) return { ...want, message: want.message.replace(' Nothing was changed.', '') }
     const [inv, cars, list] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'hub_invites', columns: ['id', 'student_id'], eq: { event_id: trip.id }, limit: 1000 }),
-      ctx.backend.select(ctx.session, { table: 'hub_cars', columns: ['id', 'day_id', 'run', 'driver_invite_id', 'leave_by'], eq: { event_id: trip.id }, limit: 1000 }),
+      ctx.backend.select(ctx.session, { table: 'hub_invites', columns: ['id', 'student_id'], eq: { event_id: trip.id }, complete: true }),
+      ctx.backend.select(ctx.session, { table: 'hub_cars', columns: ['id', 'day_id', 'run', 'driver_invite_id', 'leave_by'], eq: { event_id: trip.id }, complete: true }),
       roster(ctx),
     ])
     const err = inv.error ?? cars.error
     if (err) return isSchemaMissing(err) ? notSetUp('The trip hub') : { status: 'refused', message: err.message }
     const ids = inv.data.map((i) => i.id)
     const ans = ids.length
-      ? await ctx.backend.select(ctx.session, { table: 'hub_day_answers', columns: ['invite_id', 'day_id', 'attending', 'to_mode', 'home_mode', 'home_option', 'pit_setup'], in: { invite_id: ids }, limit: 5000 })
+      ? await ctx.backend.select(ctx.session, { table: 'hub_day_answers', columns: ['invite_id', 'day_id', 'attending', 'to_mode', 'home_mode', 'home_option', 'pit_setup'], in: { invite_id: ids }, complete: true })
       : { data: [], error: null }
     if (ans.error) return { status: 'refused', message: ans.error.message }
     const names = new Map((list.members ?? []).map((m) => [m.id, m.name]))
@@ -810,12 +810,12 @@ const READS = {
     }
     const r = await ctx.backend.select(ctx.session, {
       table: 'absence_requests', columns: ['id', 'member_id', 'event_id', 'reason', 'emergency', 'note', 'requested_at'],
-      eq: { status: 'pending', ...(member ? { member_id: member.id } : {}) }, order: [['requested_at', 'asc']], limit: 500,
+      eq: { status: 'pending', ...(member ? { member_id: member.id } : {}) }, order: [['requested_at', 'asc']], complete: true,
     })
     if (r.error) return isSchemaMissing(r.error) ? notSetUp('Absence requests') : { status: 'refused', message: r.error.message }
     const evIds = [...new Set(r.data.map((x) => x.event_id))]
     const [evs, list] = await Promise.all([
-      evIds.length ? ctx.backend.select(ctx.session, { table: 'events', columns: ['id', 'title', 'kind', 'starts_at'], in: { id: evIds }, limit: 500 }) : { data: [], error: null },
+      evIds.length ? ctx.backend.select(ctx.session, { table: 'events', columns: ['id', 'title', 'kind', 'starts_at'], in: { id: evIds }, complete: true }) : { data: [], error: null },
       roster(ctx),
     ])
     const events = new Map((evs.data ?? []).map((e) => [e.id, e]))
@@ -841,8 +841,8 @@ const READS = {
   // ledger 0024 Part 2: auto routine streaks, ranked with the page rule (src/autos.js).
   async auto_routines(ctx, a) {
     const [rt, rn] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'auto_routines', columns: ['*'], limit: 500 }),
-      ctx.backend.select(ctx.session, { table: 'auto_runs', columns: ['*'], order: [['ran_at', 'desc']], limit: 2000 }),
+      ctx.backend.select(ctx.session, { table: 'auto_routines', columns: ['*'], complete: true }),
+      ctx.backend.select(ctx.session, { table: 'auto_runs', columns: ['*'], order: [['ran_at', 'desc']], complete: true }),
     ])
     const err = rt.error ?? rn.error
     if (err) return isSchemaMissing(err) ? notSetUp('The auto routine log') : { status: 'refused', message: err.message }
@@ -888,9 +888,9 @@ const READS = {
     if (!resolved.event) return resolved
     const ev = resolved.event
     const [roles, posted, conflicts, list] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'event_roles', columns: ['member_id', 'role', 'reason'], eq: { event_id: ev.id }, limit: 500 }),
+      ctx.backend.select(ctx.session, { table: 'event_roles', columns: ['member_id', 'role', 'reason'], eq: { event_id: ev.id }, complete: true }),
       ctx.backend.select(ctx.session, { table: 'event_rosters', columns: ['posted_at', 'note'], eq: { event_id: ev.id }, limit: 1 }),
-      ctx.backend.select(ctx.session, { table: 'member_conflicts', columns: ['member_id', 'note', 'withdrawn_at'], eq: { event_id: ev.id }, limit: 500 }),
+      ctx.backend.select(ctx.session, { table: 'member_conflicts', columns: ['member_id', 'note', 'withdrawn_at'], eq: { event_id: ev.id }, complete: true }),
       roster(ctx),
     ])
     if (roles.error) return isSchemaMissing(roles.error) ? notSetUp('Event rosters') : { status: 'refused', message: roles.error.message }
@@ -924,13 +924,13 @@ const READS = {
     if (!season) return { status: 'not_found', message: 'There is no season set up.' }
     const apps = await ctx.backend.select(ctx.session, {
       table: 'member_applications', columns: ['id', 'member_id', 'parent_name', 'submitted_at'],
-      eq: { season_id: season.id, ...(member ? { member_id: member.id } : {}) }, order: [['submitted_at', 'desc']], limit: 500,
+      eq: { season_id: season.id, ...(member ? { member_id: member.id } : {}) }, order: [['submitted_at', 'desc']], complete: true,
     })
     if (apps.error) return { status: 'refused', message: apps.error.message }
     if (!apps.data.length) return { status: 'ok', season: season.name, families: [], message: 'No applications this season.' }
     const pr = await ctx.backend.select(ctx.session, {
       table: 'parent_responses', columns: ['application_id', 'weekend_supervision', 'meal_support', 'travel_driving', 'employer_name', 'employer_contact_consent', 'donation_offer', 'submitted_at'],
-      in: { application_id: apps.data.map((x) => x.id) }, limit: 1000,
+      in: { application_id: apps.data.map((x) => x.id) }, complete: true,
     })
     if (pr.error) return isSchemaMissing(pr.error) ? notSetUp('The parent questionnaire') : { status: 'refused', message: pr.error.message }
     const list = await roster(ctx)
@@ -951,8 +951,8 @@ const READS = {
   // The battery board (0026), read with the app's own rules (src/batteries.js).
   async list_batteries(ctx, a) {
     const [b, r] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'batteries', columns: ['*'], limit: 500 }),
-      ctx.backend.select(ctx.session, { table: 'battery_runs', columns: ['*'], order: [['ran_at', 'desc']], limit: 3000 }),
+      ctx.backend.select(ctx.session, { table: 'batteries', columns: ['*'], complete: true }),
+      ctx.backend.select(ctx.session, { table: 'battery_runs', columns: ['*'], order: [['ran_at', 'desc']], complete: true }),
     ])
     if (b.error || r.error) {
       const e = b.error || r.error
@@ -1063,7 +1063,7 @@ const READS = {
   // The driver leaderboard (0029), scored with the app's own rule (src/driverScore.js).
   async list_drivers(ctx, a) {
     const [ds, sc, se] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'drive_sessions', columns: ['member_id', 'session_date', 'minutes', 'kind', 'sim_score', 'voided_at'], limit: 5000 }),
+      ctx.backend.select(ctx.session, { table: 'drive_sessions', columns: ['member_id', 'session_date', 'minutes', 'kind', 'sim_score', 'voided_at'], complete: true }),
       ctx.backend.rpc(ctx.session, 'driver_rating_scores', {}),
       ctx.backend.select(ctx.session, { table: 'seasons', columns: ['id', 'name', 'start_date', 'end_date'], order: [['start_date', 'desc']], limit: 20 }),
     ])
@@ -1086,7 +1086,7 @@ const READS = {
   // The human player leaderboard (0033), scored with the app's own rule (src/humanPlayerScore.js).
   async list_human_players(ctx, a) {
     const [at, se] = await Promise.all([
-      ctx.backend.select(ctx.session, { table: 'hp_attempts', columns: ['member_id', 'attempt_date', 'drill', 'made', 'attempted', 'made_inactive', 'seconds', 'voided_at', 'created_at'], limit: 5000 }),
+      ctx.backend.select(ctx.session, { table: 'hp_attempts', columns: ['member_id', 'attempt_date', 'drill', 'made', 'attempted', 'made_inactive', 'seconds', 'voided_at', 'created_at'], complete: true }),
       ctx.backend.select(ctx.session, { table: 'seasons', columns: ['id', 'name', 'start_date', 'end_date'], order: [['start_date', 'desc']], limit: 20 }),
     ])
     if (at.error) return isSchemaMissing(at.error) ? notSetUp('The human player leaderboard') : { status: 'refused', message: at.error.message }

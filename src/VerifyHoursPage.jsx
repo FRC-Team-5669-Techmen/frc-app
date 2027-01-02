@@ -8,7 +8,7 @@ import { sessionsFromEvents } from './hoursUtils'
 import { detectAnomalies } from './accountability'
 import { DURATION_PRESETS, STEP_MINUTES, fmtSpanMins, stepMinutes, setPreset, endInstantMs, resolveReadout } from './hoursResolve'
 import MemberHoursAdmin from './MemberHoursAdmin'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, fetchByIds, pagedRead } from './fetchAllRows'
 import { summarizeEntries, approveAllLoggedHours, bulkResultText } from './loggedHoursBulk'
 import './VerifyHoursPage.css'
 
@@ -104,10 +104,10 @@ async function fetchMissedCheckouts() {
   const userIds  = [...new Set(raw.map(r => r.user_id))]
 
   const [{ data: evts, error: eventError }, { data: profs, error: profileError }] = await Promise.all([
-    withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, event_time" + pauseFields).in('id', eventIds)),
+    withSessionPauses((pauseFields) => fetchByIds(eventIds, batch => supabase.from('attendance_events').select("id, event_time" + pauseFields).in('id', batch))),
     // email lives on auth.users, not profiles — selecting it here errors the
     // whole query and blanks every member name. Use full_name/nickname.
-    supabase.from('profiles').select('id, full_name, nickname').in('id', userIds),
+    fetchByIds(userIds, batch => supabase.from('profiles').select('id, full_name, nickname').in('id', batch)),
   ])
 
   if (eventError || profileError) throw eventError || profileError
@@ -129,23 +129,25 @@ async function fetchMissedCheckouts() {
 // Pending student correction requests, enriched with the member name and the
 // referenced events' CURRENT times (so the mentor can compare to the proposal).
 async function fetchCorrections() {
-  const { data: raw } = await supabase
+  const { data: raw, error } = await fetchAllRows(() => supabase
     .from('session_corrections')
     .select('id, member_id, checkin_id, checkout_id, note, proposed_in, proposed_out, proposed_category, created_at')
     .eq('status', 'pending')
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: true }).order('id'))
+  if (error) throw error
 
   if (!raw?.length) return []
 
   const eventIds = raw.flatMap(r => [r.checkin_id, r.checkout_id]).filter(Boolean)
   const userIds  = [...new Set(raw.map(r => r.member_id))]
 
-  const [{ data: evts }, { data: profs }] = await Promise.all([
+  const [{ data: evts, error: rowsError }, { data: profs, error: profileError }] = await Promise.all([
     eventIds.length
-      ? withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, event_time, category" + pauseFields).in('id', eventIds))
+      ? withSessionPauses((pauseFields) => fetchByIds(eventIds, batch => supabase.from('attendance_events').select("id, event_time, category" + pauseFields).in('id', batch)))
       : Promise.resolve({ data: [] }),
-    supabase.from('profiles').select('id, full_name, nickname').in('id', userIds),
+    fetchByIds(userIds, batch => supabase.from('profiles').select('id, full_name, nickname').in('id', batch)),
   ])
+  if (rowsError || profileError) throw rowsError || profileError
 
   const evtMap  = Object.fromEntries((evts  ?? []).map(e => [e.id, e]))
   const profMap = Object.fromEntries((profs ?? []).map(p => [p.id, p]))
@@ -162,21 +164,23 @@ async function fetchCorrections() {
 // Pending logged-hours correction requests, enriched with the member name and
 // the referenced entry's CURRENT values (so staff can compare to the proposal).
 async function fetchLoggedCorrections() {
-  const { data: raw } = await supabase
+  const { data: raw, error } = await fetchAllRows(() => supabase
     .from('logged_hours_corrections')
     .select('id, member_id, entry_id, note, proposed_type, proposed_hours, proposed_date, created_at')
     .eq('status', 'pending')
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: true }).order('id'))
+  if (error) throw error
 
   if (!raw?.length) return []
 
   const entryIds = raw.map(r => r.entry_id)
   const userIds  = [...new Set(raw.map(r => r.member_id))]
 
-  const [{ data: lh }, { data: profs }] = await Promise.all([
-    supabase.from('logged_hours').select('id, type, hours, date, description').in('id', entryIds),
-    supabase.from('profiles').select('id, full_name, nickname').in('id', userIds),
+  const [{ data: lh, error: rowsError }, { data: profs, error: profileError }] = await Promise.all([
+    fetchByIds(entryIds, batch => supabase.from('logged_hours').select('id, type, hours, date, description').in('id', batch)),
+    fetchByIds(userIds, batch => supabase.from('profiles').select('id, full_name, nickname').in('id', batch)),
   ])
+  if (rowsError || profileError) throw rowsError || profileError
 
   const lhMap   = Object.fromEntries((lh    ?? []).map(e => [e.id, e]))
   const profMap = Object.fromEntries((profs ?? []).map(p => [p.id, p]))
@@ -192,12 +196,12 @@ async function fetchLoggedCorrections() {
 // list shows what the database holds, not what the page asked for. null when
 // the read fails.
 async function fetchPendingHours() {
-  const { data, error } = await supabase
+  const { data, error } = await fetchAllRows(() => supabase
     .from('logged_hours')
     .select('*, member:member_id(full_name, nickname)')
     .eq('status', 'pending')
     .order('date', { ascending: true })
-    .order('created_at', { ascending: true })
+    .order('created_at', { ascending: true }).order('id'))
   return error ? null : (data ?? [])
 }
 
@@ -205,15 +209,16 @@ async function fetchPendingHours() {
 // event ledger per member with their exemption status so the geofence check is
 // accurate, then flattens detectAnomalies output with member names attached.
 async function fetchAnomalies() {
-  const [{ data: ev }, { data: profs }] = await Promise.all([
+  const [{ data: ev, error: rowsError }, { data: profs, error: profileError }] = await Promise.all([
     // `category` is pulled so an inline-added check-out can carry the category of
     // the check-in it closes, rather than the RPC's 'build' default standing in.
     // Every page of the team's ledger (src/fetchAllRows.js): an unranged read
     // stops at the API's 1000-row cap, and oldest-first that drops the NEWEST
     // events, which is exactly where a missed check-out from this week lives.
     withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time, geo_ok, category" + pauseFields).order('event_time').order('id'))),
-    supabase.from('profiles').select('id, full_name, nickname, geofence_exempt'),
+    pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, geofence_exempt', { count: 'exact' })),
   ])
+  if (rowsError || profileError) throw rowsError || profileError
   const byMember = {}
   for (const e of ev ?? []) (byMember[e.user_id] ??= []).push(e)
   const profMap = Object.fromEntries((profs ?? []).map(p => [p.id, p]))
@@ -247,6 +252,11 @@ export default function VerifyHoursPage({ session, hasRole }) {
 
   // Existing logged-hours pending entries
   const [entries, setEntries] = useState(null)
+  const [failed, setFailed] = useState({})
+  function failedRead(key, setRows) {
+    setFailed(prev => ({ ...prev, [key]: true }))
+    setRows([])
+  }
   const [acting,  setActing]  = useState({})
   // Approve all: the confirm step is open, the call is running, the result line.
   const [allAsk,  setAllAsk]  = useState(false)
@@ -300,11 +310,11 @@ export default function VerifyHoursPage({ session, hasRole }) {
       })
 
     fetchMissedCheckouts().then(setMissed).catch(() => { setMissedFailed(true); setMissed([]) })
-    fetchCorrections().then(rows => setCorrections(rows))
-    fetchLoggedCorrections().then(rows => setLoggedCorrections(rows))
-    fetchAnomalies().then(rows => setAnomalies(rows))
+    fetchCorrections().then(setCorrections).catch(() => failedRead('corrections', setCorrections))
+    fetchLoggedCorrections().then(setLoggedCorrections).catch(() => failedRead('loggedCorrections', setLoggedCorrections))
+    fetchAnomalies().then(setAnomalies).catch(() => failedRead('anomalies', setAnomalies))
 
-    fetchPendingHours().then(rows => setEntries(rows ?? []))
+    fetchPendingHours().then(rows => rows ? setEntries(rows) : failedRead('entries', setEntries))
   }, [isStaff]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Anomaly resolve ─────────────────────────────────────────────────────────
@@ -315,11 +325,12 @@ export default function VerifyHoursPage({ session, hasRole }) {
   }
 
   function reloadAnomalies() {
+    setFailed(prev => ({ ...prev, anomalies: false }))
     setAnomalies(null)
     setExpandedKey(null); setResolveMins(null); setVoidArmedKey(null)
     setSelected(new Set()); setBulkMins(null); setBulkVoidArmed(false)
     setItemErrors({}); setBulkNote('')
-    fetchAnomalies().then(rows => setAnomalies(rows))
+    fetchAnomalies().then(setAnomalies).catch(() => failedRead('anomalies', setAnomalies))
   }
 
   function expandCard(key) {
@@ -617,7 +628,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
           {corrections.length > 0 && <span className="vh-badge">{corrections.length}</span>}
         </div>
 
-        {corrections.length === 0 ? (
+        {failed.corrections ? <p role="alert">Corrections could not load. Reload to try again.</p> : corrections.length === 0 ? (
           <div className="vh-empty">
             <span className="vh-empty-mark">✓</span>
             <p className="vh-empty-text">No correction requests to review.</p>
@@ -638,7 +649,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
           {loggedCorrections.length > 0 && <span className="vh-badge">{loggedCorrections.length}</span>}
         </div>
 
-        {loggedCorrections.length === 0 ? (
+        {failed.loggedCorrections ? <p role="alert">Logged-hours corrections could not load. Reload to try again.</p> : loggedCorrections.length === 0 ? (
           <div className="vh-empty">
             <span className="vh-empty-mark">✓</span>
             <p className="vh-empty-text">No logged-hours corrections to review.</p>
@@ -695,7 +706,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
           </p>
         )}
 
-        {entries.length === 0 ? (
+        {failed.entries ? <p role="alert">Pending hours could not load. Reload to try again.</p> : entries.length === 0 ? (
           <div className="vh-empty">
             <span className="vh-empty-mark">✓</span>
             <p className="vh-empty-text">All caught up — no entries pending review.</p>
@@ -776,7 +787,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
           </div>
         ) : anomalies === null ? (
           <div className="vh-loading"><div className="vh-spinner" /></div>
-        ) : anomalies.length === 0 ? (
+        ) : failed.anomalies ? <p role="alert">Anomalies could not load. Reload to try again.</p> : anomalies.length === 0 ? (
           <div className="vh-empty">
             <span className="vh-empty-mark">✓</span>
             <p className="vh-empty-text">No anomalies detected.</p>

@@ -4,7 +4,7 @@ import { visiblePoll } from './visiblePoll'
 import { supabase } from './supabase'
 import { displayName } from './names'
 import { computePresenceDetail, presenceSinceISO, startOfTodayISO } from './presence'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import { canApproveSignouts, approveSignout, approveAllSignouts, returnSignout } from './signout'
 import { isDropped } from './readRetry'
 import { isSchemaMissing } from './schemaMissing'
@@ -52,14 +52,14 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
     if (!ok) { setLoadErr(null); return }
     const today = startOfTodayISO()
     const [pend, dec, profs, evs] = await Promise.all([
-      supabase.from('signout_requests')
+      pagedRead(() => supabase.from('signout_requests')
         .select('id, member_id, note, cleanup_confirmed, requested_at, source, location, in_event_id')
-        .eq('status', 'pending').order('requested_at', { ascending: true }),
-      supabase.from('signout_requests')
+        .eq('status', 'pending').order('requested_at', { ascending: true })),
+      pagedRead(() => supabase.from('signout_requests')
         .select('id, member_id, status, note, decided_by, decided_at, reason')
         .in('status', ['approved', 'returned']).gte('decided_at', today)
-        .order('decided_at', { ascending: false }),
-      supabase.from('profiles').select('id, full_name, nickname'),
+        .order('decided_at', { ascending: false })),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' })),
       withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events')
         .select("id, user_id, type, event_time, category" + pauseFields)
         .gte('event_time', presenceSinceISO()).order('event_time', { ascending: true }).order('id'))),

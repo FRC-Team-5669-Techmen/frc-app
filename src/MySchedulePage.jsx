@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 // My schedule (ledger 0033): /my-schedule. One member's own competition day:
 // where to be and when (role board stations), their ride, and the team's
 // blocks, per day, with Now and Next on top. Reminders: 10 minutes before an
@@ -40,8 +41,8 @@ export default function MySchedulePage({ session }) {
   useEffect(() => {
     let live = true
     const t = Date.now()
-    supabase.from('events').select('id,title,kind,starts_at,ends_at,location').eq('kind', 'competition')
-      .gte('ends_at', new Date(t - DAY).toISOString()).lte('starts_at', new Date(t + 14 * DAY).toISOString()).order('starts_at')
+    pagedRead(() => supabase.from('events').select('id,title,kind,starts_at,ends_at,location').eq('kind', 'competition')
+      .gte('ends_at', new Date(t - DAY).toISOString()).lte('starts_at', new Date(t + 14 * DAY).toISOString()).order('starts_at'))
       .then(({ data: rows, error: e }) => { if (!live) return; if (e) setError(e.message); setComps(rows ?? []) })
     return () => { live = false }
   }, [])
@@ -53,7 +54,7 @@ export default function MySchedulePage({ session }) {
     const first = keys[0], last = keys.at(-1)
     const from = new Date(Date.parse(comp.starts_at) - DAY).toISOString(), to = new Date(Date.parse(comp.ends_at ?? comp.starts_at) + DAY).toISOString()
     const [events, board, rides] = await Promise.all([
-      supabase.from('events').select('id,title,kind,starts_at,ends_at,location,notes').lt('starts_at', to).gt('ends_at', from).order('starts_at'),
+      pagedRead(() => supabase.from('events').select('id,title,kind,starts_at,ends_at,location,notes').lt('starts_at', to).gt('ends_at', from).order('starts_at')),
       supabase.rpc('role_board', { p_event: comp.id }),
       supabase.rpc('my_schedule_rides', { p_from: first, p_to: last }),
     ])

@@ -1,12 +1,12 @@
-import { withSessionPauses } from './attendanceRead'
+import { withSessionPauses, readExclusions } from './attendanceRead'
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
 import { displayName } from './names'
 import { isSchemaMissing } from './schemaMissing'
 import { SUBTEAMS } from './subteams'
-import { sessionsFromEvents } from './hoursUtils'
+import { sessionsFromEvents, isSessionCounted, laMidnightMs } from './hoursUtils'
 import { resolveCurrentSeason } from './seasons'
-import { fetchAllRows } from './fetchAllRows'
+import { fetchAllRows, pagedRead } from './fetchAllRows'
 import { errText, fmtHours } from './standing'
 import './Standing.css'
 
@@ -28,28 +28,41 @@ function Leaderboard({ uid }) {
   const [rows, setRows] = useState(null)
   useEffect(() => {
     (async () => {
-      const [{ data: seasons }, { data: profs }, { data: roleRows }] = await Promise.all([
+      const reads = await Promise.all([
         supabase.from('seasons').select('*'),
-        supabase.from('profiles').select('id, full_name, nickname, status, approved'),
-        supabase.from('member_roles').select('member_id, role'),
+        pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, status, approved', { count: 'exact' })),
+        pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role'),
+        readExclusions(supabase),
       ])
+      if (reads.some(r => r.error)) { setRows(false); return }
+      const [{ data: seasons }, { data: profs }, { data: roleRows }, { data: reviews }] = reads
+      const excluded = new Set(reviews.map(r => r.checkout_id))
       // Students compete with students. Mentors, admins and parents are listed
       // apart and never ranked against a student. A student lead is a student.
       const adults = new Set((roleRows ?? []).filter((r) => ADULT_ROLES.includes(r.role)).map((r) => r.member_id))
       const season = resolveCurrentSeason(seasons ?? [])
-      const from = season ? new Date(`${season.start_date}T00:00:00-07:00`).toISOString() : new Date(Date.now() - 365 * 864e5).toISOString()
-      const { data: ev } = await withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time, category" + pauseFields)
+      const from = season ? new Date(laMidnightMs(season.start_date)).toISOString() : new Date(Date.now() - 365 * 864e5).toISOString()
+      const { data: ev, error } = await withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time, category" + pauseFields)
         .gte('event_time', from).order('event_time').order('id')))
+      if (error) { setRows(false); return }
       const byUser = new Map()
-      for (const e of ev ?? []) byUser.set(e.user_id, [...(byUser.get(e.user_id) ?? []), e])
+      for (const e of ev ?? []) {
+        if (!byUser.has(e.user_id)) byUser.set(e.user_id, [])
+        byUser.get(e.user_id).push(e)
+      }
       const active = (profs ?? []).filter((p) => p.approved && (p.status ?? 'active') === 'active')
       setRows(active.map((p) => {
         let build = 0, vol = 0
-        for (const s of sessionsFromEvents(byUser.get(p.id) ?? [])) { if (s.category === 'volunteer') vol += s.ms; else build += s.ms }
+        for (const s of sessionsFromEvents(byUser.get(p.id) ?? [])) {
+          if (!isSessionCounted(s, excluded)) continue
+          if (s.category === 'volunteer') vol += s.ms
+          else build += s.ms
+        }
         return { id: p.id, name: displayName(p), build: build / 3600000, vol: vol / 3600000, adult: adults.has(p.id) }
       }).filter((r) => r.build + r.vol > 0).sort((a, b) => b.build - a.build))
     })()
   }, [])
+  if (rows === false) return <div className="st-wrap"><p className="st-error" role="alert">Hours could not load. Reload to try again.</p></div>
   if (!rows) return <div className="st-wrap"><p className="st-muted">Loading…</p></div>
   const hrs = (r) => `${fmtHours(Math.round(r.build * 10) / 10)}${r.vol > 0 ? ` · FLL ${fmtHours(Math.round(r.vol * 10) / 10)}` : ''}`
   const students = rows.filter((r) => !r.adult)
@@ -92,7 +105,7 @@ function StatusReports({ canReport }) {
   const [msg, setMsg] = useState(null)
   const load = useCallback(async () => {
     const since = new Date(Date.now() - 35 * 864e5).toISOString().slice(0, 10)
-    const { data, error } = await supabase.from('subteam_status_reports').select('*').gte('week_start', since).order('week_start', { ascending: false })
+    const { data, error } = await pagedRead(() => supabase.from('subteam_status_reports').select('*').gte('week_start', since).order('week_start', { ascending: false }))
     if (error) { if (isSchemaMissing(error)) setMissing(true); return }
     setRows(data ?? [])
   }, [])
@@ -138,8 +151,8 @@ function NoPhoto({ isStaff }) {
   const [msg, setMsg] = useState(null)
   const load = useCallback(async () => {
     const [{ data, error }, { data: profs }] = await Promise.all([
-      supabase.from('media_exceptions').select('*'),
-      supabase.from('profiles').select('id, full_name, nickname, status, approved'),
+      pagedRead(() => supabase.from('media_exceptions').select('*'), 'member_id'),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, status, approved', { count: 'exact' })),
     ])
     if (error) { if (isSchemaMissing(error)) setMissing(true); return }
     setList(data ?? [])

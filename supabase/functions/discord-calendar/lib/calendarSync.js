@@ -153,12 +153,12 @@ export async function runCalendarSync({ supabase, discord, config, now = new Dat
     // input: a failed load is indistinguishable from "no events scheduled", so
     // continuing would silently report a healthy no-op run while every reminder
     // due this hour goes unsent.
-    const events = await readWithRetry('loading events', config, log, () => supabase
+    const events = await readWithRetry('loading events', config, log, () => allRows(() => supabase
       .from('events')
       .select('id, title, kind, starts_at, ends_at, location, notes, updated_at')
       .gte('starts_at', windowStart)
       .lte('starts_at', windowEnd)
-      .order('starts_at', { ascending: true }))
+      .order('starts_at', { ascending: true })))
 
     summary.events_considered = events?.length || 0
 
@@ -339,10 +339,10 @@ async function loadTracking(supabase, eventIds, config, log) {
     // but the run would stop editing changed messages and would fill the log
     // with false already_reserved skips. This is the read whose failure is
     // duplicate-shaped, so it stays fatal.
-    const data = await readWithRetry('loading tracking rows', config, log, () => supabase
+    const data = await readWithRetry('loading tracking rows', config, log, () => allRows(() => supabase
       .from('discord_calendar_posts')
       .select('*')
-      .in('event_id', chunk))
+      .in('event_id', chunk)))
     for (const row of data || []) map.set(`${row.event_id}:${row.post_kind}`, row)
   }
   return map
@@ -513,11 +513,11 @@ async function cancellationSweep({ supabase, discord, config, now, log, summary 
   // Candidates: live messages about events that have not finished yet. An event
   // deleted after it already ended is not a cancellation, it is housekeeping —
   // those rows fall outside this filter and are simply left alone.
-  const candidates = await readWithRetry('loading cancellation candidates', config, log, () => supabase
+  const candidates = await readWithRetry('loading cancellation candidates', config, log, () => allRows(() => supabase
     .from('discord_calendar_posts')
     .select('*')
     .eq('status', 'posted')
-    .gte('event_ends_at', now.toISOString()))
+    .gte('event_ends_at', now.toISOString())))
   if (!candidates?.length) return
 
   const eventIds = [...new Set(candidates.map(r => r.event_id))]
@@ -525,7 +525,7 @@ async function cancellationSweep({ supabase, discord, config, now, log, summary 
   for (let i = 0; i < eventIds.length; i += 200) {
     const chunk = eventIds.slice(i, i + 200)
     const data = await readWithRetry('checking event existence', config, log, () =>
-      supabase.from('events').select('id').in('id', chunk))
+      allRows(() => supabase.from('events').select('id').in('id', chunk)))
     for (const e of data || []) alive.add(e.id)
   }
 
@@ -589,4 +589,21 @@ function preview(payload) {
     description: e?.description ? String(e.description).slice(0, 200) : null,
     mentions: payload.allowed_mentions?.roles || [],
   }
+}
+
+// Single-file deployments cannot import the app's paginator. Use a stable last key
+// and advance by the number returned, including when the server lowers its cap.
+async function allRows(make, ...keys) {
+  const rows = []
+  for (let i = 0; i < 200; i++) {
+    let q = make()
+    if (typeof q.range !== 'function') return q
+    for (const k of keys.length ? keys : ['id']) q = q.order(k)
+    const { data, error, count } = await q.range(rows.length, rows.length + 999)
+    if (error) return { data: null, error }
+    if (!data?.length) return { data: rows, error: null }
+    rows.push(...data)
+    if (count === rows.length) return { data: rows, error: null }
+  }
+  return { data: null, error: new Error('Page limit exceeded') }
 }

@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { useState, useEffect, useCallback } from 'react'
 import { supabase } from './supabase'
 import { RoleBadge } from './roles'
@@ -35,11 +36,11 @@ export default function AccessRequestsPage({ hasRole }) {
   const [invMsg, setInvMsg]     = useState(null) // { ok, text }
 
   const load = useCallback(async () => {
-    const { data, error: err } = await supabase
+    const { data, error: err } = await pagedRead(() => supabase
       .from('access_requests')
       .select('*')
       .eq('status', 'pending')
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: true }))
     if (err) { setError(err.message); setRequests([]); return }
     const c = await supabase.rpc('staff_access_classifications')
     if (c.error && !isSchemaMissing(c.error)) setError('Could not load account classifications.')
@@ -49,11 +50,11 @@ export default function AccessRequestsPage({ hasRole }) {
   }, [])
 
   const loadLinkReqs = useCallback(async () => {
-    const { data, error: err } = await supabase
+    const { data, error: err } = await pagedRead(() => supabase
       .from('parent_link_requests')
       .select('id, note, created_at, parent:parent_id(full_name, nickname), student:student_id(full_name, nickname)')
       .eq('status', 'pending')
-      .order('created_at', { ascending: true })
+      .order('created_at', { ascending: true }))
     if (err) { setError(err.message); setLinkReqs([]); return }
     setLinkReqs(data ?? [])
   }, [])

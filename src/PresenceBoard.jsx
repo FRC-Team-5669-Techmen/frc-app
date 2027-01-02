@@ -1,3 +1,4 @@
+import { pagedRead } from './fetchAllRows.js'
 import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -57,14 +58,14 @@ export default function PresenceBoard({ hasRole } = {}) {
     const [{ data: profs, error: pErr }, { data: events, error: eErr }] = await Promise.all([
       // Approved members only: a signed-in account never let onto the team is
       // not on the wall display (audit item 2).
-      supabase.from('profiles').select('id, full_name, nickname, subteams, status').eq('status', 'active').eq('approved', true),
+      pagedRead(() => supabase.from('profiles').select('id, full_name, nickname, subteams, status', { count: 'exact' }).eq('status', 'active').eq('approved', true)),
       // category: which hours the open session counts (FRC or FLL volunteer).
-      withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, user_id, type, event_time, category" + pauseFields).gte('event_time', presenceSinceISO())),
+      withSessionPauses((pauseFields) => pagedRead(() => supabase.from('attendance_events').select("id, user_id, type, event_time, category" + pauseFields).gte('event_time', presenceSinceISO()))),
     ])
     if (pErr || eErr) { setError((pErr || eErr).message); return }
     // Parent-only accounts are not team members on the wall. When the roles
     // cannot be read, nobody is left out.
-    const { data: roles, error: rErr } = await supabase.from('member_roles').select('member_id, role')
+    const { data: roles, error: rErr } = await pagedRead(() => supabase.from('member_roles').select('member_id, role', { count: 'exact' }), 'member_id', 'role')
     const parentOnly = new Set()
     if (!rErr) {
       const by = new Map()
