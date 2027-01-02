@@ -96,7 +96,8 @@ describe('check-in live regions (audit items 13 and 31)', () => {
   // must not, or a screen reader would read every prompt as an alert.
   const pages = {
     'src/CheckinPage.jsx': {
-      results: ['{msg.detail}', 'ALREADY {verb}', 'CHECKED {verb}'],
+      // The fourth is the meeting mark that never landed (2027-01-01): it needs a second tap, so it is said aloud.
+      results: ['{msg.detail}', 'ALREADY {verb}', 'CHECKED {verb}', 'NO SIGNAL · MEETING NOT MARKED'],
       prompts: ['Tap to confirm your check-in', 'Checked in since'],
     },
     'src/VolunteerCheckinPage.jsx': {
@@ -108,10 +109,10 @@ describe('check-in live regions (audit items 13 and 31)', () => {
     .map(([, attrs, body]) => ({ alert: attrs.includes('role="alert"'), body: body.trim() }))
 
   for (const [file, { results, prompts }] of Object.entries(pages)) {
-    test(`${file}: exactly the three result lines are role=alert`, () => {
+    test(`${file}: exactly the result lines are role=alert`, () => {
       const lines = statusLines(src(file))
       const alerts = lines.filter((l) => l.alert)
-      expect(alerts).toHaveLength(3)
+      expect(alerts).toHaveLength(results.length)
       for (const r of results) expect(alerts.some((l) => l.body.startsWith(r)), r).toBe(true)
       // Positive control: the prompts are found by the same scan, and are not alerts.
       for (const p of prompts) {
@@ -123,8 +124,8 @@ describe('check-in live regions (audit items 13 and 31)', () => {
 
     test(`${file}: the fault line carries the error code and the mentor sentence`, () => {
       const text = src(file)
-      expect(text).toMatch(/setFault\(err\?\.code \|\| err\?\.message \|\| null\)/g)
-      expect(text.match(/setFault\(err\?\.code/g)).toHaveLength(text.match(/setStatus\('error'\)/g).length)
+      expect(text).toMatch(/setFault\(isDropped\(err\) \? DROPPED_FAULT : err\?\.code \|\| err\?\.message \|\| null\)/g)
+      expect(text.match(/setFault\(isDropped\(err\)/g)).toHaveLength(text.match(/setStatus\('error'\)/g).length)
       expect(text).toContain("${fault ? ` (${fault})` : ''}. Try again. If it happens again, show this screen to a mentor.")
     })
   }

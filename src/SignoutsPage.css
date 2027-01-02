@@ -112,3 +112,7 @@
    in that category's own color from categories.js. */
 .sop-who { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.5rem; min-width: 0; }
 .sop-kind { color: var(--sop-kind, var(--steel)); border-color: var(--sop-kind, var(--border-strong)); }
+
+/* Off the school network (0070) */
+.sop-net-day { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.sop-net-set summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; color: var(--steel); font-size: 0.9rem; }

@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { supabase } from './supabase'
 import { approveSignout } from './signout'
+import { currentStatus } from './attendanceState'
+import { isDropped } from './readRetry'
 import { isSchemaMissing } from './schemaMissing'
 
 // Quick pulse (Mr. Pina, 2026-10-19): on /display a mentor taps a name and
@@ -19,6 +21,13 @@ function fmtClock(iso) {
   return new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Los_Angeles' })
 }
 
+async function waitingRequest(memberId) {
+  const { data, error } = await supabase.from('signout_requests')
+    .select('id, note').eq('member_id', memberId).eq('status', 'pending').limit(1)
+  if (error && !isSchemaMissing(error)) throw error
+  return data?.[0] ?? null
+}
+
 export default function QuickPulseControl({ memberId, name, since, onChanged }) {
   const isIn = !!since
   const [armed, setArmed] = useState(false)
@@ -30,8 +39,10 @@ export default function QuickPulseControl({ memberId, name, since, onChanged }) 
     let live = true
     setArmed(false)
     setMsg(null)
-    supabase.from('signout_requests').select('id, note').eq('member_id', memberId).eq('status', 'pending').limit(1)
-      .then(({ data, error }) => { if (live) setPending(error && isSchemaMissing(error) ? null : data?.[0] ?? null) })
+    setPending(null)
+    if (isIn) waitingRequest(memberId)
+      .then(row => { if (live) setPending(row) })
+      .catch(() => { if (live) setMsg('Could not check for a sign-out request.') })
     return () => { live = false }
   }, [memberId, since])
 
@@ -48,19 +59,44 @@ export default function QuickPulseControl({ memberId, name, since, onChanged }) 
     setBusy(true)
     setMsg(null)
     try {
+      // A tap or request can arrive between opening the panel and confirming.
+      // Never reverse that action or approve a note the staff member hasn't seen.
+      const { data, error } = await supabase.from('attendance_events')
+        .select('id, type, event_time').eq('user_id', memberId)
+        .order('event_time', { ascending: false }).order('id', { ascending: false }).limit(1)
+      if (error) throw error
+      const latest = isIn ? await waitingRequest(memberId) : null
+      if (currentStatus(data).since !== since || latest?.id !== pending?.id) {
+        setPending(latest)
+        onChanged?.()
+        throw new Error('Attendance changed. Check the current status first.')
+      }
       if (isIn && pending) {
         await approveSignout(supabase, pending.id)
       } else {
-        const { error } = await supabase.rpc('staff_add_event', {
-          p_member: memberId, p_type: isIn ? 'out' : 'in', p_event_time: new Date().toISOString(),
-          p_category: 'build', p_reason: REASON,
-        })
-        if (error) throw error
+        // staff_pulse (0071) locks the member and refuses when their newest
+        // event is no longer the one read above, which the check above cannot
+        // do for two taps at the same instant. Before 0071: the old call.
+        const type = isIn ? 'out' : 'in'
+        let { error } = await supabase.rpc('staff_pulse', { p_member: memberId, p_type: type, p_expect: data?.[0]?.id ?? null })
+        if (error && isSchemaMissing(error)) {
+          ({ error } = await supabase.rpc('staff_add_event', {
+            p_member: memberId, p_type: type, p_event_time: new Date().toISOString(),
+            p_category: 'build', p_reason: REASON,
+          }))
+        }
+        if (error) {
+          if (error.code === '22023') onChanged?.()
+          throw error
+        }
       }
       setMsg(isIn ? `${name} signed out.` : `${name} signed in.`)
       onChanged?.()
     } catch (err) {
-      setMsg(`Not done${err?.code ? ` (${err.code})` : ''}: ${err?.message ?? 'try again'}`)
+      if (isDropped(err)) {
+        setMsg('No signal. Check the current status before trying again.')
+        onChanged?.()
+      } else setMsg(err?.code && err.code !== '22023' ? `Not done (${err.code}): ${err?.message ?? 'try again'}` : `Not done: ${err?.message ?? 'try again'}`)
     }
     setArmed(false)
     setBusy(false)

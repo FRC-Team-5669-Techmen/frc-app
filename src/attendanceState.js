@@ -17,10 +17,18 @@
 // as an argument (a Storage, a Document), so it is tested in node and safe to
 // import from the NFC fast path.
 
-import { MAX_SESSION_MS, laDateKey } from './hoursUtils'
+import { MAX_SESSION_MS, laDateKey, compareEvents } from './hoursUtils'
 
 // A second tap inside this window is ignored rather than toggling back.
 export const DUPLICATE_WINDOW_MS = 60_000
+
+// The window is per tag: the shop tag and the FLL-room tag are different doors,
+// so a scan of one right after the other is meant. `tag` is 'volunteer' at the
+// FLL room and anything else at the shop; a row that does not say (or a caller
+// that does not) counts as the same tag, as it always did.
+function sameTag(category, tag) {
+  return !tag || !category || (category === 'volunteer') === (tag === 'volunteer')
+}
 
 // How far back a status query must reach to see every event this rule can count:
 // all of "today" in Los Angeles (25 h on the fall-back day) plus the session cap.
@@ -41,7 +49,7 @@ export function latestEvent(events) {
   let bestMs = -Infinity
   for (const e of events ?? []) {
     const t = eventMs(e)
-    if (Number.isFinite(t) && t > bestMs) { best = e; bestMs = t }
+    if (Number.isFinite(t) && (t > bestMs || (t === bestMs && compareEvents(e, best) > 0))) { best = e; bestMs = t }
   }
   return best
 }
@@ -79,9 +87,9 @@ export function currentStatus(events, now = Date.now(), { maxOpenMs = MAX_SESSIO
  *   so a phone running AHEAD of the server cannot slip a second tap past the
  *   window and silently toggle back.
  */
-export function isDuplicateTap(last, now, localTap = null) {
-  if (last && now - eventMs(last) < DUPLICATE_WINDOW_MS) return true
-  if (localTap) {
+export function isDuplicateTap(last, now, localTap = null, tag = null) {
+  if (last && sameTag(last.category, tag) && now - eventMs(last) < DUPLICATE_WINDOW_MS) return true
+  if (localTap && sameTag(localTap.category, tag)) {
     const age = now - localTap.at
     if (age >= 0 && age < DUPLICATE_WINDOW_MS) return true
   }
@@ -102,11 +110,11 @@ export function isDuplicateTap(last, now, localTap = null) {
  *        an open session of another category becomes 'switch'. The shop tag
  *        passes none and checks out whatever is open, as before.
  */
-export function nextNfcAction(events, now = Date.now(), { revisit = false, category = null, localTap = null } = {}) {
+export function nextNfcAction(events, now = Date.now(), { revisit = false, category = null, tag = category, localTap = null } = {}) {
   const status = currentStatus(events, now)
   if (!status.known) return { action: 'unknown', status }
-  if (isDuplicateTap(status.last, now, localTap)) {
-    const fromServer = status.last && now - eventMs(status.last) < DUPLICATE_WINDOW_MS
+  if (isDuplicateTap(status.last, now, localTap, tag)) {
+    const fromServer = status.last && sameTag(status.last.category, tag) && now - eventMs(status.last) < DUPLICATE_WINDOW_MS
     const duplicate = fromServer
       ? { type: status.last.type, at: status.last.event_time }
       : { type: localTap.type, at: new Date(localTap.at).toISOString() }
@@ -163,13 +171,13 @@ export function readLocalTap(storage, uid) {
     const raw = storage?.getItem(tapKey(uid))
     if (!raw) return null
     const v = JSON.parse(raw)
-    if ((v?.type === 'in' || v?.type === 'out') && Number.isFinite(v.at)) return { type: v.type, at: v.at }
+    if ((v?.type === 'in' || v?.type === 'out') && Number.isFinite(v.at)) return { type: v.type, at: v.at, ...(v.category ? { category: v.category } : {}) }
   } catch { /* unreadable: treat as no record */ }
   return null
 }
 
-export function recordLocalTap(storage, uid, type, now = Date.now()) {
-  try { storage?.setItem(tapKey(uid), JSON.stringify({ type, at: now })) } catch { /* best effort */ }
+export function recordLocalTap(storage, uid, type, now = Date.now(), category = null) {
+  try { storage?.setItem(tapKey(uid), JSON.stringify({ type, at: now, ...(category ? { category } : {}) })) } catch { /* best effort */ }
 }
 
 // Run `cb` once the page is actually in front of the member: not while hidden

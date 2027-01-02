@@ -43,7 +43,8 @@ function extractFunction(source, name) {
   throw new Error(`${name}: braces never closed`)
 }
 
-const compile = (src) => new Function(`${src}; return unclosedInIds`)()
+import { compareEvents } from '../src/hoursUtils.js'
+const compile = (src) => new Function('compareEvents', `${src}; return unclosedInIds`)(compareEvents)
 
 const SHIPPED_SRC = extractFunction(SRC, 'unclosedInIds')
 const unclosedInIds = compile(SHIPPED_SRC)

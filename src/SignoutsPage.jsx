@@ -3,10 +3,12 @@ import { useState, useEffect, useCallback } from 'react'
 import { visiblePoll } from './visiblePoll'
 import { supabase } from './supabase'
 import { displayName } from './names'
-import { computePresenceDetail, presenceSinceISO } from './presence'
+import { computePresenceDetail, presenceSinceISO, startOfTodayISO } from './presence'
 import { fetchAllRows } from './fetchAllRows'
 import { canApproveSignouts, approveSignout, approveAllSignouts, returnSignout } from './signout'
+import { isDropped } from './readRetry'
 import { isSchemaMissing } from './schemaMissing'
+import CheckinNetwork from './CheckinNetwork'
 import './SignoutsPage.css'
 
 // /signouts: the approver's queue (handbook Section 7). Mentors and the
@@ -25,14 +27,6 @@ function fmtLen(ms) {
   const m = Math.round(ms / 60000)
   return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`
 }
-function laMidnightISO() {
-  const now = new Date()
-  const la = new Date(now.toLocaleString('en-US', { timeZone: 'America/Los_Angeles' }))
-  const offset = now.getTime() - la.getTime()
-  la.setHours(0, 0, 0, 0)
-  return new Date(la.getTime() + offset).toISOString()
-}
-
 export default function SignoutsPage({ session, hasRole = () => false }) {
   const isStaff = hasRole('mentor') || hasRole('lead') || hasRole('admin')
   const uid = session?.user?.id
@@ -46,12 +40,17 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
   const [reason, setReason] = useState('')
   const [msg, setMsg] = useState(null)
   const [loadErr, setLoadErr] = useState(null)
+  // True once every read of one load has answered. Until then there is no list
+  // to keep, and an empty one would read as an empty shop.
+  const [loaded, setLoaded] = useState(false)
 
   const load = useCallback(async () => {
-    const ok = await canApproveSignouts(supabase)
+    let ok
+    try { ok = await canApproveSignouts(supabase) }
+    catch (error) { setLoadErr(isDropped(error) ? 'no signal' : (error.code || error.message)); return }
     setAllowed(ok)
-    if (!ok) return
-    const today = laMidnightISO()
+    if (!ok) { setLoadErr(null); return }
+    const today = startOfTodayISO()
     const [pend, dec, profs, evs] = await Promise.all([
       supabase.from('signout_requests')
         .select('id, member_id, note, cleanup_confirmed, requested_at, source, location, in_event_id')
@@ -65,9 +64,10 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
         .select("id, user_id, type, event_time, category" + pauseFields)
         .gte('event_time', presenceSinceISO()).order('event_time', { ascending: true }).order('id'))),
     ])
-    const err = pend.error || dec.error
+    const err = pend.error || dec.error || profs.error || evs.error
     if (err) { setLoadErr(isSchemaMissing(err) ? 'missing' : (err.code || err.message)); return }
     setLoadErr(null)
+    setLoaded(true)
     setPending(pend.data ?? [])
     setDecided(dec.data ?? [])
     setNames(new Map((profs.data ?? []).map((p) => [p.id, displayName(p)])))
@@ -87,7 +87,8 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
       const r = await fn()
       setMsg(done(r))
     } catch (err) {
-      setMsg(`Not done${err?.code ? ` (${err.code})` : ''}: ${err?.message ?? 'try again'}`)
+      if (isDropped(err)) setMsg('No signal. Check the decision before trying again.')
+      else setMsg(`Not done${err?.code ? ` (${err.code})` : ''}: ${err?.message ?? 'try again'}`)
     }
     setReturning(null)
     setReason('')
@@ -97,6 +98,11 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
 
   const nameOf = (id) => names.get(id) ?? 'Member'
 
+  // A first load that failed has nothing to show. A later refresh that failed
+  // keeps the list (and a reason being typed) under a line that says so.
+  if (!loaded && loadErr && loadErr !== 'missing') {
+    return <div className="sop-wrap"><p className="sop-error" role="alert">Could not load ({loadErr}). Trying again.</p></div>
+  }
   if (allowed === undefined) return <div className="sop-wrap"><p className="sop-muted">Loading…</p></div>
   if (allowed === null || loadErr === 'missing') {
     return (
@@ -127,7 +133,7 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
         <h1 className="sop-title">Sign-outs</h1>
         <p className="sop-sub">Check the area, then tap a waiting name to approve. Hours stop when you approve. You never approve your own.</p>
       </div>
-      {loadErr && <p className="sop-error" role="alert">Could not load ({loadErr}).</p>}
+      {loadErr && <p className="sop-error" role="alert">Could not refresh ({loadErr}). This list may be out of date.</p>}
       {msg && <p className="sop-msg" role="status">{msg}</p>}
 
       <section className="sop-card">
@@ -218,6 +224,7 @@ export default function SignoutsPage({ session, hasRole = () => false }) {
             </ul>
           )}
         </section>
+        {(hasRole('mentor') || hasRole('admin')) && <CheckinNetwork nameOf={nameOf} />}
       </div>
     </div>
   )

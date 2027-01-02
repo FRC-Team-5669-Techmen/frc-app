@@ -1,3 +1,10 @@
+// Mr. Pina, 2026-12-17: "Completely turn off geolocation for checking in for
+// frc. too many issues". While false, /checkin and /checkin-volunteer never ask
+// the phone for a location and check in straight from the tap; the server's
+// competition check-in stopped checking coordinates in 0065. Turning it back
+// on needs this flag AND event_venue_checkin from 0051 again.
+export const LOCATION_REQUIRED = false
+
 const SHOP_LAT = 34.041550
 const SHOP_LON = -118.086826
 // FLL room (summer volunteering) — its own geofence center, same radius and

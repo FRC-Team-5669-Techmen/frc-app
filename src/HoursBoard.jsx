@@ -69,6 +69,9 @@ const readReviews = () => fetchAllRows(() => supabase.from('session_reviews')
   .select('id, user_id, checkout_id').in('status', ['pending', 'voided']).order('id'))
 
 const fmtCell = h => (h ?? 0).toFixed(1)
+// In a download: four decimals is a third of a second, so a summed column
+// matches the total, and a cell still reads as hours.
+const csvHours = h => Math.round((h ?? 0) * 10000) / 10000
 
 function downloadCsv(lines, filename) {
   // The BOM tells Excel on Windows the file is UTF-8 (accented names).
@@ -84,6 +87,7 @@ function downloadCsv(lines, filename) {
 export default function HoursBoard({ hasRole = () => false }) {
   const isAdmin = hasRole('admin')
   const isStaff = hasRole('mentor') || hasRole('lead') || hasRole('admin')
+  const [loadFailed, setLoadFailed] = useState(false)
   const [seasons,   setSeasons]   = useState(null)
   const [profiles,  setProfiles]  = useState(null)
   const [allEvents, setAllEvents] = useState(null)
@@ -106,14 +110,14 @@ export default function HoursBoard({ hasRole = () => false }) {
 
   // Reloads only the volatile data (events + the review-exclusion map) after a
   // staff adjustment; the season selection and tabs are left untouched. A
-  // failed re-read keeps the board it already has rather than zeroing it: an
+  // failed re-read hides the board rather than zeroing it: an
   // empty ledger here would read as every member at 0 hours.
   async function reloadEvents() {
     const [ae, sr] = await Promise.all([
       readEvents(),
       readReviews(),
     ])
-    if (ae.error || sr.error) return
+    if (ae.error || sr.error) { setLoadFailed(true); return }
     setAllEvents(ae.data ?? [])
     const excMap = {}
     for (const row of sr.data ?? []) (excMap[row.user_id] ??= new Set()).add(row.checkout_id)
@@ -129,7 +133,10 @@ export default function HoursBoard({ hasRole = () => false }) {
       readReviews(),
       supabase.from('hour_goals').select('member_id, season_id, target_hours, categories'),
       fetchAllRows(() => supabase.from('hour_adjustments').select('id, member_id, category, hours, created_at').order('created_at').order('id')),
-    ]).then(([{ data: s }, { data: p }, { data: ae }, { data: lh }, { data: sr }, { data: hg }, { data: adj }]) => {
+    ]).then(results => {
+      if (results.some(r => r.error)) { setLoadFailed(true); return }
+      setLoadFailed(false)
+      const [{ data: s }, { data: p }, { data: ae }, { data: lh }, { data: sr }, { data: hg }, { data: adj }] = results
       const seas = s ?? []
       setSeasons(seas)
       setProfiles(p ?? [])
@@ -369,14 +376,14 @@ export default function HoursBoard({ hasRole = () => false }) {
           csvTime(s.inTime), fmtLocation(s.inLoc),
           s.open ? '(open)' : csvTime(s.outTime),
           s.open ? '' : fmtLocation(s.outLoc),
-          (s.ms / 3600000).toFixed(2), flagged,
+          csvHours(s.ms / 3600000), flagged,
         ].map(csv).join(','))
       }
     }
     for (const l of (allLogged ?? [])) {
       lines.push([
         nameById[l.member_id] || '—', categoryLabel(loggedTypeToCategory(l.type)), l.date,
-        '', '', '', '', (parseFloat(l.hours) || 0).toFixed(2), '',
+        '', '', '', '', csvHours(parseFloat(l.hours) || 0), '',
       ].map(csv).join(','))
     }
     downloadCsv(lines, `techmen-hours-${todayLA()}.csv`)
@@ -396,19 +403,19 @@ export default function HoursBoard({ hasRole = () => false }) {
     for (const r of (matrixSorted ?? matrix.rows)) {
       const cells = [r.name]
       for (const w of matrix.weeks) {
-        for (const k of w.days) cells.push(fmtCell(r.perDay[k]))
-        cells.push(fmtCell(r.weekSub[w.key]))
+        for (const k of w.days) cells.push(csvHours(r.perDay[k]))
+        cells.push(csvHours(r.weekSub[w.key]))
       }
-      cells.push(fmtCell(r.total))
+      cells.push(csvHours(r.total))
       lines.push(cells.map(csv).join(','))
     }
 
     const foot = ['Daily Total']
     for (const w of matrix.weeks) {
-      for (const k of w.days) foot.push(fmtCell(matrix.dailyTotal.perDay[k]))
-      foot.push(fmtCell(matrix.dailyTotal.weekSub[w.key]))
+      for (const k of w.days) foot.push(csvHours(matrix.dailyTotal.perDay[k]))
+      foot.push(csvHours(matrix.dailyTotal.weekSub[w.key]))
     }
-    foot.push(fmtCell(matrix.dailyTotal.total))
+    foot.push(csvHours(matrix.dailyTotal.total))
     lines.push(foot.map(csv).join(','))
 
     downloadCsv(lines, `techmen-matrix-${todayLA()}.csv`)
@@ -421,6 +428,7 @@ export default function HoursBoard({ hasRole = () => false }) {
     )
   }
 
+  if (loadFailed) return <div className="board-loading" role="alert">Hours could not load. Reload to try again.</div>
   if (!rows) {
     return <div className="board-loading"><div className="board-spinner" /></div>
   }

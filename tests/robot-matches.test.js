@@ -67,25 +67,25 @@ describe('parsing a robot file', () => {
 })
 
 describe('matching typed names', () => {
-  const members = [{ id: 'm1', name: 'Mathias Garcia', full_name: 'Mathias Garcia' }, { id: 'm2', name: 'Matthew', full_name: 'Matthew Perez' }, { id: 'm3', name: 'Matthew Posada', full_name: 'Matthew Posada' }, { id: 'm4', name: 'DJ', full_name: 'Devin Johnson', nickname: 'DJ' }]
+  const members = [{ id: 'm1', name: 'Tobin Garcia', full_name: 'Tobin Garcia' }, { id: 'm2', name: 'Bennett', full_name: 'Bennett Perez' }, { id: 'm3', name: 'Bennett Quillan', full_name: 'Bennett Quillan' }, { id: 'm4', name: 'DX', full_name: 'Dorian Xander', nickname: 'DX' }]
   it('exact on full name, nickname or display name, ignoring case and punctuation', () => {
-    expect(matchMember('mathias garcia', members)).toMatchObject({ status: 'exact', member: { id: 'm1' } })
-    expect(matchMember('D.J.', members)).toMatchObject({ status: 'confirm' })
-    expect(matchMember('dj', members)).toMatchObject({ status: 'exact', member: { id: 'm4' } })
-    expect(matchMember('Devin Johnson', members)).toMatchObject({ status: 'exact', member: { id: 'm4' } })
+    expect(matchMember('tobin garcia', members)).toMatchObject({ status: 'exact', member: { id: 'm1' } })
+    expect(matchMember('D.X.', members)).toMatchObject({ status: 'confirm' })
+    expect(matchMember('dx', members)).toMatchObject({ status: 'exact', member: { id: 'm4' } })
+    expect(matchMember('Dorian Xander', members)).toMatchObject({ status: 'exact', member: { id: 'm4' } })
   })
   it('a first name alone is offered for confirmation, and an ambiguous one lists everyone', () => {
-    expect(matchMember('Mathias', members)).toMatchObject({ status: 'confirm', member: { id: 'm1' } })
-    const m = matchMember('Matt', members)
+    expect(matchMember('Tobin', members)).toMatchObject({ status: 'confirm', member: { id: 'm1' } })
+    const m = matchMember('Benn', members)
     expect(m.status).toBe('confirm')
     expect(m.member).toBe(null)
     expect(m.candidates.map((x) => x.id).sort()).toEqual(['m2', 'm3'])
   })
   it('a name chosen on an earlier import is remembered; an exact match ignores the memory; a gone member is not recalled', () => {
-    const remembered = { [nameKey('Matt')]: 'm3', [nameKey('Zed')]: 'gone' }
-    expect(recallMember('Matt', members, remembered)).toMatchObject({ status: 'remembered', member: { id: 'm3' } })
-    expect(recallMember('Matt', members, {})).toMatchObject({ status: 'confirm', member: null })
-    expect(recallMember('dj', members, { [nameKey('dj')]: 'm1' })).toMatchObject({ status: 'exact', member: { id: 'm4' } })
+    const remembered = { [nameKey('Benn')]: 'm3', [nameKey('Zed')]: 'gone' }
+    expect(recallMember('Benn', members, remembered)).toMatchObject({ status: 'remembered', member: { id: 'm3' } })
+    expect(recallMember('Benn', members, {})).toMatchObject({ status: 'confirm', member: null })
+    expect(recallMember('dx', members, { [nameKey('dx')]: 'm1' })).toMatchObject({ status: 'exact', member: { id: 'm4' } })
     expect(recallMember('Zed', members, remembered)).toMatchObject({ status: 'none', member: null })
   })
   it('blank and unknown names link nobody (negative control)', () => {
@@ -123,15 +123,15 @@ describe('one record per match, and the event', () => {
 })
 
 describe('the import plan', () => {
-  const j = JSON.parse(SAMPLE); j.driver = 'Mathias'; j.operator = 'Julian Romo'; j.batteryLabel = 'B7'
+  const j = JSON.parse(SAMPLE); j.driver = 'Tobin'; j.operator = 'Emory Sato'; j.batteryLabel = 'B7'
   const parsed = parseMatchFile(j, 'p.json')
-  const ctx = { members: [{ id: 'm1', name: 'Mathias Garcia' }, { id: 'j', name: 'Julian', full_name: 'Julian Romo' }], batteries: [{ id: 'b7', label: 'B07' }], routines: [] }
+  const ctx = { members: [{ id: 'm1', name: 'Tobin Garcia' }, { id: 'j', name: 'Emory', full_name: 'Emory Sato' }], batteries: [{ id: 'b7', label: 'B07' }], routines: [] }
   it('exact names link, loose ones ask, a missing routine is offered, and the rows it will write are shown', () => {
     const plan = planImport(parsed, ctx)
     expect(plan.status).toBe('new')
     expect(plan.crew.operator.status).toBe('exact')
     expect(plan.crew.driver.status).toBe('confirm')
-    expect(plan.confirm.join(' ')).toMatch(/driver "Mathias" could be Mathias Garcia/)
+    expect(plan.confirm.join(' ')).toMatch(/driver "Tobin" could be Tobin Garcia/)
     expect(plan.confirm.join(' ')).toMatch(/not an auto routine yet/)
     expect(plan.writes).toEqual({ batteryRun: true, driveSession: true })
     const links = importLinks(plan, { addRoutine: true })

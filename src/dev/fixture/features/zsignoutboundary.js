@@ -1,4 +1,4 @@
-// Browser-only port of 0046. SQL and permissive mutants prove the boundary.
+// Browser-only port of 0046, with 0069's FLL switch for every approved member. SQL and permissive mutants prove the boundary.
 // No trigger emulation: fixture mode still cannot prove direct-write guards.
 import signout from './signout.js'
 const refuse = (message, code) => ({ data: null, error: { code, message } })
@@ -33,7 +33,7 @@ export default {
       return { data: n, error: null }
     },
     switch_to_fll: ctx => {
-      if (!ctx.user || !ctx.persona?.isStaff) return refuse('Finish build sign-out approval first, then scan for FLL hours', '42501')
+      if (!ctx.user) return refuse('Only approved members can start FLL hours', '42501')
       const n = String(ctx.args.p_note ?? '').trim().length
       if (n < 3 || n > 1000) return refuse('Write a short note of what you did', '22023')
       return signout.rpcs.switch_to_fll(ctx)

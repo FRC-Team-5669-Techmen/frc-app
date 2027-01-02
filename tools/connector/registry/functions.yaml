@@ -196,6 +196,17 @@ admin_set_member_status_bulk:
   describe: Mark many members active, inactive or alumni in one change, with the reason.
   level: confirm
 
+# ledger 0049 (0063). No reverse: letting someone back is setting their
+# status active, a separate decision. Confirm, and the preview names them.
+admin_remove_member:
+  describe: Remove a member from the team and keep them out; every record is kept and hidden.
+  level: confirm
+
+# ledger 0049 (0063): the permanent delete. Irreversible, so confirm.
+admin_delete_member:
+  describe: Permanently delete a member and every record about them. Cannot be undone.
+  level: confirm
+
 # ledger 0040: the security watch (0054). A read: the body only counts rows.
 # The generated layer called it a change because its helper's catalog query
 # names the EXECUTE privilege, which the write scan reads as dynamic SQL.

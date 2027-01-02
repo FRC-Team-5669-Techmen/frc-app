@@ -1,4 +1,4 @@
-// What tells robots apart (feedback 449543dd, Azad): "This evidence/scouting
+// What tells robots apart (feedback 449543dd, a student): "This evidence/scouting
 // material does not seem good, as I believe every robot does these areas."
 // A yes/no that every observed robot answers the same way ranks nobody, so
 // the team card leads with the answers that VARY between robots and folds the

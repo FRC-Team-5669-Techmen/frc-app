@@ -72,6 +72,7 @@ const FEATURES = Object.freeze([
   'handbook',
   'signout',
   'signout-boundary',
+  'checkin-network',
   'standing',
   'standing-team-phone',
   'roster-accounts',

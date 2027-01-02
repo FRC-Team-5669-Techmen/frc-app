@@ -27,7 +27,7 @@ const mutants = [
   ['direct build OUT allowed', "if v_last.type='in' and coalesce(v_last.category,'build')='volunteer' then", "if v_last.type='in' then", 2],
   ['self OUT note omitted', "if new.note is null or length(btrim(new.note)) not between 3 and 1000 then", 'if false then', 5],
   ['staff skip their own note', "if new.type <> 'out' then return new; end if;", "if new.type <> 'out' or public.is_staff() then return new; end if;", 7],
-  ['any member switches', 'if v_uid is null or not public.is_staff() then', 'if v_uid is null then', 17],
+  // 'any member switches' left with 0069, which gives the switch back to approved members: mutants-0069.mjs.
   ['any member approves', 'if not public.can_approve_signouts() then', 'if false then', 10],
   ['any member bulk approves', "if not public.can_approve_signouts() then\n    raise exception 'Only a mentor or a permitted student can approve sign-outs' using errcode='42501';\n  end if;\n  for r", "if false then raise exception 'unused'; end if;\n  for r", 18],
   ['self approval allowed', 'if v_req.member_id=auth.uid() then', 'if false then', 14],

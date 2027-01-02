@@ -26,7 +26,7 @@ describe('feature guard on this change', () => {
 		const lines = r.removed.map((x) => `${x.item} (${x.files.join(', ')})`);
 		expect(r.problems, 'docs/feature-removals entries need his_words or a replaced_by that exists').toEqual([]);
 		expect(lines, 'Put these back, or record each in docs/feature-removals/ (see its README)').toEqual([]);
-	});
+	}, 120_000); // reads every screen at the base commit: 31 s alone on 2026-12-31
 });
 
 describe('feature guard, both directions', () => {

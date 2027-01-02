@@ -3,9 +3,10 @@ import { useState, useEffect, useCallback } from 'react'
 import { visiblePoll } from './visiblePoll'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
-import { computeHoursMs, fmtDuration } from './hoursUtils'
+import { resolveCurrentSeason } from './seasons'
+import { sessionsFromEvents, isSessionCounted, laDateKey, fmtDuration } from './hoursUtils'
 import { fetchAllRows } from './fetchAllRows'
-import { computePresence, presenceSinceISO, startOfTodayISO, fmtClock, subteamOf } from './presence'
+import { computePresence, presenceSinceISO, fmtClock, subteamOf } from './presence'
 import { displayName } from './names'
 import GlanceCard from './GlanceCard'
 import './ParentHomePage.css'
@@ -19,6 +20,7 @@ const POLL_MS = 15_000
 
 export default function ParentHomePage({ session }) {
   const parentId = session.user.id
+  const [failed, setFailed] = useState(false)
   const [data, setData] = useState(null) // { students:[], present:Map, team:{present,total,names} }
 
   // Self-service student linking (kept separate from the polled `data` so the
@@ -66,19 +68,20 @@ export default function ParentHomePage({ session }) {
       .from('guardian_links')
       .select('student_id')
       .eq('parent_id', parentId)
-    if (linkErr) return
+    if (linkErr) { setFailed(true); return }
     const studentIds = (links ?? []).map(l => l.student_id)
 
     // Team glance + present derivation need recent events for everyone, and the
     // active roster. These read fine for any authenticated member. Presence
     // reads from presenceSinceISO(), the window the shared rule needs, so a
     // session open across LA midnight reads present here as it does on the
-    // student's own tile; todayISO still bounds each student's today hours.
-    const todayISO = startOfTodayISO()
-    const [{ data: recentEvents }, { data: active }] = await Promise.all([
-      withSessionPauses((pauseFields) => supabase.from('attendance_events').select("user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
+    // student's own tile.
+    const recent = await Promise.all([
+      withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).gte('event_time', presenceSinceISO())),
       supabase.from('profiles').select('id, full_name, nickname').eq('status', 'active').eq('approved', true),
     ])
+    if (recent.some(r => r.error)) { setFailed(true); return }
+    const [{ data: recentEvents }, { data: active }] = recent
     const present = computePresence(recentEvents ?? [])
     const activeRoster = active ?? []
     const team = {
@@ -88,19 +91,28 @@ export default function ParentHomePage({ session }) {
     team.present = team.names.length
 
     if (studentIds.length === 0) {
+      setFailed(false)
       setData({ students: [], present, team })
       return
     }
 
     // Per-student detail.
-    const [{ data: profs }, { data: allEvents }, { data: logged }] = await Promise.all([
+    const results = await Promise.all([
       supabase.from('profiles').select('id, full_name, nickname, subteams, avatar_url').in('id', studentIds),
       // Every page (src/fetchAllRows.js): a student's whole ledger passes the
       // API's 1000-row cap in a couple of years, two students sooner, and an
       // unranged read would drop rows from the season total without a word.
       withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, user_id, type, event_time" + pauseFields).in('user_id', studentIds).order('event_time').order('id'))),
-      supabase.from('logged_hours').select('member_id, hours, type').eq('status', 'verified').in('member_id', studentIds),
+      fetchAllRows(() => supabase.from('logged_hours').select('id, member_id, hours, type').eq('status', 'verified').in('member_id', studentIds).order('id')),
+      fetchAllRows(() => supabase.from('session_reviews').select('id, checkout_id').in('user_id', studentIds).in('status', ['pending','voided']).order('id')),
+      supabase.from('seasons').select('id, start_date, end_date').order('start_date', { ascending: false }),
     ])
+    if (results.some(r => r.error)) { setFailed(true); return }
+    setFailed(false)
+    const [{ data: profs }, { data: allEvents }, { data: logged }, { data: reviews }, { data: seasons }] = results
+    const excluded = new Set(reviews.map(r => r.checkout_id))
+    const today = laDateKey(Date.now())
+    const season = resolveCurrentSeason(seasons, today)
 
     const eventsByStudent = {}
     for (const e of allEvents ?? []) (eventsByStudent[e.user_id] ??= []).push(e)
@@ -109,15 +121,21 @@ export default function ParentHomePage({ session }) {
 
     const students = (profs ?? []).map(p => {
       const evs = eventsByStudent[p.id] ?? []
-      const todayEvs = evs.filter(e => e.event_time >= todayISO)
+      let todayMs = 0, seasonMs = 0
+      for (const s of sessionsFromEvents(evs)) {
+        if (!isSessionCounted(s, excluded)) continue
+        const day = laDateKey(s.inTime)
+        if (day === today) todayMs += s.ms
+        if (season && day >= season.start_date && (!season.end_date || day <= season.end_date)) seasonMs += s.ms
+      }
       return {
         id: p.id,
         name: displayName(p),
         subteam: subteamOf(p),
         avatar: p.avatar_url,
         since: present.get(p.id) || null,
-        todayHours: fmtDuration(computeHoursMs(todayEvs)),
-        seasonHours: fmtDuration(computeHoursMs(evs)),
+        todayHours: fmtDuration(todayMs),
+        seasonHours: season ? fmtDuration(seasonMs) : '—',
         loggedHours: loggedByStudent[p.id] ?? 0,
       }
     }).sort((a, b) => a.name.localeCompare(b.name))
@@ -130,6 +148,7 @@ export default function ParentHomePage({ session }) {
     return visiblePoll(load, POLL_MS)
   }, [load])
 
+  if (failed && !data) return <div className="ph-wrap ph-loading" role="alert">Could not load attendance. Retrying…</div>
   if (data === null) {
     return <div className="ph-wrap ph-loading"><div className="ph-spinner" /></div>
   }
@@ -147,6 +166,7 @@ export default function ParentHomePage({ session }) {
 
   return (
     <div className="ph-wrap" data-tour="parent-home">
+      {failed && <p role="alert">Could not refresh attendance. Showing the last result.</p>}
       <div className="ph-body">
         <header className="ph-head">
           <span className="ph-eyebrow">FAMILY VIEW</span>

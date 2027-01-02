@@ -2,7 +2,7 @@ import { withSessionPauses } from './attendanceRead'
 import { useState, useEffect, useRef } from 'react'
 import { supabase } from './supabase'
 import { displayName } from './names'
-import { CATEGORIES, categoryLabel, categoryColor, sessionsFromEvents, fmtHours, laDateKey } from './hoursUtils'
+import { CATEGORIES, categoryLabel, categoryColor, compareEvents, isSessionCounted, sessionsFromEvents, fmtHours, laDateKey } from './hoursUtils'
 import { DURATION_PRESETS, STEP_MINUTES, fmtSpanMins, stepMinutes, setPreset, endInstantMs, minutesFromInstant, resolveReadout } from './hoursResolve'
 import { fetchAllRows } from './fetchAllRows'
 import './MemberHoursAdmin.css'
@@ -24,7 +24,7 @@ import './MemberHoursAdmin.css'
 // field. sessionsFromEvents cannot answer this: it overwrites an open IN when a
 // second IN arrives, so the orphaned first IN produces no session at all.
 function unclosedInIds(events) {
-  const sorted = [...events].sort((a, b) => new Date(a.event_time) - new Date(b.event_time))
+  const sorted = [...events].sort(compareEvents)
   const ids = new Set()
   let openIn = null
   for (const e of sorted) {
@@ -57,7 +57,7 @@ const toLocalInputMs = ms => toLocalInput(new Date(ms).toISOString())
 // which is why it may be pre-filled where a timestamp may not.
 const VOID_REASON = 'Anomaly resolve: no reliable check-out time, session voided'
 
-export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds = null }) {
+export default function MemberHoursAdmin({ reviews, initialMemberId = null, focusEventIds = null }) {
   const [profiles,    setProfiles]    = useState([])
   const [q,           setQ]           = useState('')
   const [sel,         setSel]         = useState(initialMemberId ? { id: initialMemberId } : null)
@@ -65,6 +65,9 @@ export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds
   const [events,      setEvents]      = useState(null)
   const [adjustments, setAdjustments] = useState(null)
   const [highlightId, setHighlightId] = useState(null)
+  const [excluded, setExcluded] = useState(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const generation = useRef(0)
   const listRef = useRef(null)
 
   useEffect(() => {
@@ -80,14 +83,26 @@ export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds
     loadMember(initialMemberId)
   }, [initialMemberId]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // An approval or void in the adjacent queue changes the counted total.
+  useEffect(() => {
+    if (sel && reviews) loadMember(sel.id)
+  }, [reviews])
+
   async function loadMember(id) {
-    const [{ data: lh }, { data: ae }, { data: adj }] = await Promise.all([
-      supabase.from('logged_hours').select('id, date, hours, type, description, status').eq('member_id', id).order('date', { ascending: false }),
+    const request = ++generation.current
+    setLoadFailed(false)
+    const results = await Promise.all([
+      fetchAllRows(() => supabase.from('logged_hours').select('id, date, hours, type, description, status').eq('member_id', id).order('date', { ascending: false }).order('id')),
       // Every page (src/fetchAllRows.js): the pairing below needs the whole
       // ledger, and an unranged read stops at the API's row cap.
       withSessionPauses((pauseFields) => fetchAllRows(() => supabase.from('attendance_events').select("id, type, event_time, category, location, method, manual_entry" + pauseFields).eq('user_id', id).order('event_time', { ascending: false }).order('id'))),
-      supabase.from('hour_adjustments').select('id, category, hours, reason, created_at').eq('member_id', id).order('created_at', { ascending: false }),
+      fetchAllRows(() => supabase.from('hour_adjustments').select('id, category, hours, reason, created_at').eq('member_id', id).order('created_at', { ascending: false }).order('id')),
+      fetchAllRows(() => supabase.from('session_reviews').select('id, checkout_id').eq('user_id', id).in('status', ['pending', 'voided']).order('id')),
     ])
+    if (request !== generation.current) return
+    if (results.some(r => r.error)) { setLoadFailed(true); setEvents(null); return }
+    const [{ data: lh }, { data: ae }, { data: adj }, { data: reviews }] = results
+    setExcluded(new Set(reviews.map(r => r.checkout_id)))
     setLogged(lh ?? []); setEvents(ae ?? []); setAdjustments(adj ?? [])
   }
 
@@ -105,7 +120,7 @@ export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds
   // Computed sessions for the selected member — proves the events recompute
   // through the shared sessionsFromEvents path (no stored session rows).
   const sessions = events ? sessionsFromEvents(events) : []
-  const sessionMs = sessions.reduce((s, x) => s + x.ms, 0)
+  const sessionMs = sessions.filter(s => isSessionCounted(s, excluded)).reduce((s, x) => s + x.ms, 0)
 
   // The event row an anomaly Resolve points at: the first id the anomaly listed
   // that is actually in this member's ledger. Derived rather than stored so the
@@ -135,7 +150,7 @@ export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds
         {sel ? (
           <div className="mha-selected">
             <span className="mha-selected-name">{selName}</span>
-            <button className="mha-change" onClick={() => { setSel(null); setLogged(null); setEvents(null); setAdjustments(null) }}>Change member</button>
+            <button className="mha-change" onClick={() => { generation.current++; setSel(null); setLogged(null); setEvents(null); setAdjustments(null) }}>Change member</button>
           </div>
         ) : (
           <div className="mha-search-wrap">
@@ -157,7 +172,8 @@ export default function MemberHoursAdmin({ initialMemberId = null, focusEventIds
         )}
       </div>
 
-      {sel && (logged === null || events === null || adjustments === null) && (
+      {sel && loadFailed && <p role="alert">Hours could not load. Reload to try again.</p>}
+      {sel && !loadFailed && (logged === null || events === null || adjustments === null) && (
         <div className="mha-loading"><div className="vh-spinner" /></div>
       )}
 

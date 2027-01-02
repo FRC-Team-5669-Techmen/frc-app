@@ -9,6 +9,31 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2027-01-01', title: 'Schedule and joining', items: [
+    'If the schedule cannot load, Home and Schedule say so. They no longer show "no events" or a closed shop.',
+    'New here? Once a mentor approves your request, the app lets you in by itself. No reload.',
+    'Going and Maybe update when you change your answer on another phone.',
+    'Event times are always shop time (Los Angeles), wherever your phone thinks it is.',
+  ] },
+  { date: '2026-12-31', title: 'Hours that add up', items: [
+    'My Hours, Team Hours and the family page now count the same sessions. A session a mentor has not reviewed yet is left out everywhere until it is reviewed.',
+    'If your hours cannot load, the page says so. It no longer shows a smaller total.',
+    'Two taps, two phones or a dropped answer no longer leave you checked in twice or show "Not sent" for a sign-out that was sent.',
+    'If the Wi-Fi drops as you scan into a meeting, your check-in stays and the screen tells you to tap again to mark the meeting.',
+  ] },
+  { date: '2026-12-31', title: 'FLL and volunteer hours', items: [
+    'Going from FRC to FLL: scan the FLL tag, write what you did and tap Switch to FLL. Your FRC hours end there and count, and FLL hours start. No approval needed.',
+    'Coming back: scan the shop tag, sign out of FLL with a note, then tap Start FRC hours.',
+    'Leaving for the day from FRC still needs a mentor to approve.',
+    'If the Wi-Fi drops while you sign out of FLL, the app checks and shows you whether it saved.',
+    'Your letter progress now counts the same volunteer hours as My Hours.',
+    'When you check in at a tag, the app notes whether your phone was on the school Wi-Fi. Only mentors see it, it never blocks a check-in, and it is deleted after 45 days. It does not save your location or anything about your phone.',
+  ] },
+  { date: '2026-12-31', title: 'Check-in on weak Wi-Fi', items: [
+    'The check-in tag now tries again by itself when the Wi-Fi drops for a moment.',
+    'If your phone has no connection, the screen says No signal and what to do. Try again checks where you stand first, so you never check in twice.',
+    'The sign-in screen names the right school account: @boscotech.net for students, @boscotech.edu for staff.',
+  ] },
   { date: '2026-12-07', title: 'Robot design calculators', route: '/robot/calc', items: [
     'Robot now has Design calculators: motor curves, drivetrain speed and wheel slip, arm, elevator and climber, shooter spin-up and recovery, intake roller, and belt and chain center distance.',
     'Every calculator starts on our 2026 robot. Move a slider and the chart moves with it.',

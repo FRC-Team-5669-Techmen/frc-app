@@ -14,6 +14,7 @@
 
 import { isSchemaMissing } from './schemaMissing'
 import { recordAttendance } from './attendanceRecord.js'
+import { retryRead, isDropped } from './readRetry.js'
 
 export const NOTE_MIN = 3
 export const NOTE_MAX = 1000
@@ -47,11 +48,16 @@ export async function loadMySignout(client, uid) {
 }
 
 // -> { mode: 'request', row } | { mode: 'legacy' }
-export async function requestSignout(client, { note, cleanup, location, source = 'nfc' }) {
+export async function requestSignout(client, { uid, note, cleanup, location, source = 'nfc' }) {
   const { data, error } = await client.rpc('request_signout', {
     p_note: String(note ?? '').trim(), p_cleanup: !!cleanup, p_location: location ?? null, p_source: source,
   })
   if (error) {
+    // Two devices can both see no pending request before either INSERT wins.
+    if (error.code === '23505' && uid) {
+      const { pending } = await loadMySignout(client, uid)
+      if (pending) return { mode: 'request', row: pending }
+    }
     if (isSchemaMissing(error)) return { mode: 'legacy' }
     throw error
   }
@@ -66,7 +72,8 @@ export async function withdrawSignout(client) {
 // ── approvers ──────────────────────────────────────────────────────────────
 export async function canApproveSignouts(client) {
   const { data, error } = await client.rpc('can_approve_signouts')
-  if (error) return isSchemaMissing(error) ? null : false
+  if (error && !isSchemaMissing(error)) throw error
+  if (error) return null
   return data === true
 }
 
@@ -75,6 +82,7 @@ export async function approveSignout(client, id) {
   if (error) throw error
   const row = Array.isArray(data) ? data[0] : data
   if (row?.status === 'withdrawn') throw { code: 'P0002', message: 'That session already ended. Ask again for the current session.' }
+  if (row?.status !== 'approved') throw { code: 'P0002', message: 'That request is no longer waiting for approval.' }
   return row
 }
 
@@ -93,30 +101,41 @@ export async function returnSignout(client, id, reason) {
 // The team meeting on right now, if any (events.kind 'meeting').
 export async function liveMeeting(client, now = new Date()) {
   const iso = now.toISOString()
-  const { data, error } = await client.from('events')
+  const { data, error } = await retryRead(() => client.from('events')
     .select('id, title, starts_at, ends_at')
     .eq('kind', 'meeting')
     .lte('starts_at', iso)
     .gte('ends_at', iso)
     .order('starts_at', { ascending: true })
-    .limit(1)
+    .limit(1))
   if (error) return null
   return data?.[0] ?? null
 }
 
 // The member's check-in for that meeting, or null; legacy when 0014 is missing.
 export async function myMeetingCheckin(client, eventId, uid) {
-  const { data, error } = await client.from('meeting_checkins')
-    .select('status, scanned_at').eq('event_id', eventId).eq('member_id', uid).limit(1)
+  const { data, error } = await retryRead(() => client.from('meeting_checkins')
+    .select('status, scanned_at').eq('event_id', eventId).eq('member_id', uid).limit(1))
   if (error) return isSchemaMissing(error) ? { legacy: true } : null
   return data?.[0] ?? null
 }
 
 // -> { status: 'present' | 'late', scanned_at } | null (legacy or refused)
-export async function meetingCheckin(client, eventId) {
-  const { data, error } = await client.rpc('meeting_checkin', { p_event: eventId })
-  if (error) return null
-  return Array.isArray(data) ? data[0] ?? null : data
+export async function meetingCheckin(client, eventId, uid) {
+  // meeting_checkin keeps the first mark (on conflict do nothing) and answers
+  // with it, so a dropped call is safe to send again: the present or late the
+  // first one earned stands.
+  try {
+    const { data, error } = await retryRead(() => client.rpc('meeting_checkin', { p_event: eventId }))
+    if (error) throw error
+    return Array.isArray(data) ? data[0] ?? null : data
+  } catch (error) {
+    if (!isDropped(error)) return null
+    // Still no answer: the mark may be there all the same.
+    const mark = uid ? await myMeetingCheckin(client, eventId, uid) : null
+    if (mark?.status) return mark
+    return { missed: true }
+  }
 }
 
 // The 15-minute window, for the screen's wording only; the server decides.
@@ -127,8 +146,8 @@ export function meetingWindowOpen(meeting, now = Date.now()) {
 }
 
 // ── FLL ────────────────────────────────────────────────────────────────────
-// Switch to FLL: one call closes the build session (with credit) and opens the
-// volunteer one. -> { mode: 'switch' } | { mode: 'legacy' }
+// Switch to FLL (handbook Section 7, 0069): one call closes the build session
+// with its note, with credit and no approval, and opens the volunteer one. -> { mode: 'switch' } | { mode: 'legacy' }
 export async function switchToFll(client, { location, geoOk, note = null }) {
   const { error } = await client.rpc('switch_to_fll', { p_location: location ?? null, p_geo_ok: geoOk ?? null, p_note: note })
   if (error) {
@@ -146,6 +165,19 @@ export async function insertOutWithNote(client, row, { note, cleanup }) {
   if (error && isSchemaMissing(error)) ({ error } = await recordAttendance(client, row))
   if (error) throw error
 }
+
+// The member's newest attendance row, read after a write that got no answer or
+// was refused: Wi-Fi can drop the answer to a write that landed, and the retry
+// is then refused. Null when it cannot be read.
+export async function newestEvent(client, uid) {
+  const { data, error } = await retryRead(() => client.from('attendance_events')
+    .select('type, category, event_time').eq('user_id', uid)
+    .order('event_time', { ascending: false }).order('id', { ascending: false }).limit(1))
+  return error ? null : data?.[0] ?? null
+}
+
+// True for the errors that can hide a write that already landed.
+export const maybeLanded = (err) => isDropped(err) || err?.code === '42501' || err?.code === 'P0002'
 
 // Staff close their own session directly (the server lets them); everyone
 // else asks. Read from the member's own role rows.

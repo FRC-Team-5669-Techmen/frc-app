@@ -246,6 +246,26 @@ describe('defects that read to a student as "it sent me to the check-in portal"'
 })
 
 describe('the volunteer tag (category-aware, same rule underneath)', () => {
+  test('the duplicate window is per tag: one door never blocks the other', () => {
+    const t = la('2026-09-08 16:30')
+    const at = t + 20_000
+    const row = (type, category) => [ev(type, '2026-09-08 16:30', { category })]
+    // a build sign-out approved 20 s ago, then the FLL tag: starts FLL
+    expect(nextNfcAction(row('out', 'build'), at, { category: 'volunteer' }).action).toBe('check_in')
+    // an FLL sign-out 20 s ago, then the shop tag: starts FRC
+    expect(nextNfcAction(row('out', 'volunteer'), at, { tag: 'build' }).action).toBe('check_in')
+    // an FLL check-in 20 s ago, then the shop tag: offers the FLL sign-out
+    expect(nextNfcAction(row('in', 'volunteer'), at, { tag: 'build' }).action).toBe('check_out')
+    // positive controls: the SAME tag twice is still one tap
+    expect(nextNfcAction(row('in', 'volunteer'), at, { category: 'volunteer' }).action).toBe('duplicate')
+    expect(nextNfcAction(row('out', 'build'), at, { tag: 'build' }).action).toBe('duplicate')
+    // the phone's own record follows the same rule, and an old record without a tag still counts
+    const older = [ev('out', '2026-09-08 15:00', { category: 'build' })]
+    expect(nextNfcAction(older, at, { category: 'volunteer', localTap: { type: 'out', at: t, category: 'build' } }).action).toBe('check_in')
+    expect(nextNfcAction(older, at, { category: 'volunteer', localTap: { type: 'out', at: t, category: 'volunteer' } }).action).toBe('duplicate')
+    expect(nextNfcAction(older, at, { category: 'volunteer', localTap: { type: 'out', at: t } }).action).toBe('duplicate')
+  })
+
   const NOW = la('2026-09-08 18:00')
   test('an open volunteer session checks out; an open build session offers the switch', () => {
     const vol = [ev('in', '2026-09-08 15:15', { category: 'volunteer' })]
@@ -575,9 +595,10 @@ describe('presence queries start where the rule needs them', () => {
   // presence window instead, which would count yesterday evening as today.
   test("ParentHomePage still bounds each student's TODAY hours at local midnight (only presence moved)", () => {
     const src = readFileSync(new URL('../src/ParentHomePage.jsx', import.meta.url), 'utf8')
-    const today = (s) => /const todayISO = startOfTodayISO\(\)/.test(s) && /const todayEvs = evs\.filter\(e => e\.event_time >= todayISO\)/.test(s)
+    const today = (s) => s.includes('const today = laDateKey(Date.now())') &&
+      s.includes('const day = laDateKey(s.inTime)') && s.includes('if (day === today) todayMs += s.ms')
     expect(today(src)).toBe(true)
-    const mutant = src.replace('e.event_time >= todayISO)', 'e.event_time >= presenceSinceISO())')
+    const mutant = src.replace('day === today', 's.inTime.toISOString() >= presenceSinceISO()')
     expect(mutant).not.toBe(src)
     expect(today(mutant)).toBe(false)
   })

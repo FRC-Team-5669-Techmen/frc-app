@@ -9,7 +9,7 @@ subsystems: ["Scouting"]
 
 Two student feedback reports on `/scouting/:eventId`, two days before Beach Blitz. Client-only: no SQL changed, so no migration.
 
-## 387edf14 (Isaac Lin, relaying Paul): "the tab just disappeared ... practice matches unlimited"
+## 387edf14 (a student, relaying another): "the tab just disappeared ... practice matches unlimited"
 
 What the code did:
 
@@ -25,7 +25,7 @@ Fixed:
 - `src/scouting/schedule.js`: pasted schedule labels get the same spelling, and `Practice 3, 254` (which read as match "Practice", team 3) is refused with a line number.
 - `src/ScoutingPage.jsx`: `SavedBar`, sticky at the bottom of the page above the feedback launcher: what was saved (kind, team, match label), then its real queue state (on this device, synced, or not synced with the server's reason). It never times out; Show it, Record another, Dismiss. Form saves no longer also set the old top notice.
 
-## 449543dd (Azad): "every robot does these areas"
+## 449543dd (a student): "every robot does these areas"
 
 The team card listed the three capability rates (TRENCH, BUMP, floor intake) in full for every robot, whether or not any robot differed, after the 0027 match numbers and the 0037 option summary. New `src/scouting/spread.js` compares each capability and each observation option across observed robots (confirmed, current-event, non-super observations; a robot with no decisive answer is left out, never counted as no; at least two robots before anything is called shared). New `src/scouting/TeamEvidence.jsx` puts the answers that vary first, marked "Varies by robot", then those not yet compared, and folds the shared ones into "Same for every robot observed so far (N)", one line each with the robot count, this robot's own figure ("No evidence yet" when it has none) and the pit claim. One observed failure moves an answer back up for every robot.
 

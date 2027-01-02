@@ -100,7 +100,7 @@ export default function LoginPage() {
           </svg>
           Continue with school account
         </button>
-        <p className="login-cap">Students &amp; mentors: your <strong>@boscotech.edu</strong> Google account</p>
+        <p className="login-cap">Students &amp; mentors: your <strong>@boscotech.net</strong> or <strong>@boscotech.edu</strong> Google account</p>
         </section>
 
         <section className="login-guests" aria-label="Parents and guests">

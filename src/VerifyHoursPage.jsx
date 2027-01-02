@@ -4,6 +4,7 @@ import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { displayName } from './names'
 import { CATEGORIES, categoryLabel } from './categories'
+import { sessionsFromEvents } from './hoursUtils'
 import { detectAnomalies } from './accountability'
 import { DURATION_PRESETS, STEP_MINUTES, fmtSpanMins, stepMinutes, setPreset, endInstantMs, resolveReadout } from './hoursResolve'
 import MemberHoursAdmin from './MemberHoursAdmin'
@@ -90,29 +91,35 @@ function fmtDuration(ms) {
 // ─── data fetching ────────────────────────────────────────────────────────────
 
 async function fetchMissedCheckouts() {
-  const { data: raw } = await supabase
+  const { data: raw, error } = await fetchAllRows(() => supabase
     .from('session_reviews')
     .select('id, user_id, checkin_id, checkout_id, status, created_at')
     .eq('status', 'pending')
-    .order('created_at', { ascending: false })
+    .order('created_at', { ascending: false }).order('id'))
 
+  if (error) throw error
   if (!raw?.length) return []
 
   const eventIds = raw.flatMap(r => [r.checkin_id, r.checkout_id])
   const userIds  = [...new Set(raw.map(r => r.user_id))]
 
-  const [{ data: evts }, { data: profs }] = await Promise.all([
+  const [{ data: evts, error: eventError }, { data: profs, error: profileError }] = await Promise.all([
     withSessionPauses((pauseFields) => supabase.from('attendance_events').select("id, event_time" + pauseFields).in('id', eventIds)),
     // email lives on auth.users, not profiles — selecting it here errors the
     // whole query and blanks every member name. Use full_name/nickname.
     supabase.from('profiles').select('id, full_name, nickname').in('id', userIds),
   ])
 
+  if (eventError || profileError) throw eventError || profileError
   const evtMap  = Object.fromEntries((evts  ?? []).map(e => [e.id, e]))
   const profMap = Object.fromEntries((profs ?? []).map(p => [p.id, p]))
 
   return raw.map(r => ({
     ...r,
+    durationMs: evtMap[r.checkin_id] && evtMap[r.checkout_id] ? sessionsFromEvents([
+      { ...evtMap[r.checkin_id], type: 'in' },
+      { ...evtMap[r.checkout_id], type: 'out' },
+    ])[0]?.ms ?? 0 : 0,
     checkinTime:  evtMap[r.checkin_id]?.event_time,
     checkoutTime: evtMap[r.checkout_id]?.event_time,
     member:       profMap[r.user_id],
@@ -229,6 +236,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
   const isStaff = hasRole('mentor') || hasRole('lead') || hasRole('admin')
 
   // Missed-checkout review state
+  const [missedFailed, setMissedFailed] = useState(false)
   const [missed,       setMissed]       = useState(null)
   const [missedActing, setMissedActing] = useState({})
 
@@ -291,7 +299,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
         setCutoffSaved(v)
       })
 
-    fetchMissedCheckouts().then(rows => setMissed(rows))
+    fetchMissedCheckouts().then(setMissed).catch(() => { setMissedFailed(true); setMissed([]) })
     fetchCorrections().then(rows => setCorrections(rows))
     fetchLoggedCorrections().then(rows => setLoggedCorrections(rows))
     fetchAnomalies().then(rows => setAnomalies(rows))
@@ -521,7 +529,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
           Pick a member to edit/delete their logged hours, add/edit/delete attendance events
           (sessions recompute automatically), or post a labeled hour adjustment.
         </p>
-        <MemberHoursAdmin />
+        <MemberHoursAdmin reviews={missed} />
 
         <div className="vh-section-divider" />
 
@@ -552,7 +560,7 @@ export default function VerifyHoursPage({ session, hasRole }) {
           </div>
         </div>
 
-        {missed.length === 0 ? (
+        {missedFailed ? <p role="alert">Missed checkouts could not load. Reload to try again.</p> : missed.length === 0 ? (
           <div className="vh-empty">
             <span className="vh-empty-mark">✓</span>
             <p className="vh-empty-text">No missed checkouts to review.</p>
@@ -561,16 +569,13 @@ export default function VerifyHoursPage({ session, hasRole }) {
           <div className="vh-list">
             {missed.map(r => {
               const busy = missedActing[r.id]
-              const durationMs = r.checkinTime && r.checkoutTime
-                ? new Date(r.checkoutTime) - new Date(r.checkinTime)
-                : 0
               return (
                 <div key={r.id} className={`vh-card${busy ? ' vh-card-busy' : ''}`}>
                   <div className="vh-card-top">
                     <span className="vh-member-name">
                       {displayName(r.member)}
                     </span>
-                    <span className="vh-hours">{fmtDuration(durationMs)}</span>
+                    <span className="vh-hours">{fmtDuration(r.durationMs)}</span>
                   </div>
                   <div className="vh-session-times">
                     <div className="vh-time-row">

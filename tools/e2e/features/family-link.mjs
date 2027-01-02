@@ -114,7 +114,7 @@ export default {
         if (alert !== null) await t.evaluate(([id, a]) => window.__fx.patch('hub_events', { id }, { alert_emails: a }), [EH.event, alert]);
         if (await t.count('[data-testid="eh-join-saved"]')) await t.press(t.page.locator('[data-testid="eh-join-saved"] button', { hasText: 'Sign up another student' }));
         await t.press(t.page.locator('.eh-join-opt', { hasText: 'Riley Student' }));
-        await t.page.locator('input[autocomplete="name"]').fill('Kim Dinh');
+        await t.page.locator('input[autocomplete="name"]').fill('Kim Newparent');
         await t.page.locator('input[type="email"]').fill('kim.typo@example.com');
         await t.press('[data-testid="eh-join-guardian"]');
         await t.press('button[type="submit"]');

@@ -290,7 +290,7 @@ Full name, and whether you are a student, parent, or alumni. Students add your g
 Examples:
 Ruben Rendon, student, 2030
 Maria Rendon, parent
-Justin Cini, alumni 2028
+Emory Sato, alumni 2028
 
 A mentor will set your name and access. You will not see the rest of the server until then. This usually takes a day.
 ```

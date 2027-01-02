@@ -1,8 +1,11 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
 import { writeVia } from './writeVia'
 import { fmtTime, fmtDay, SHOP_OPEN_KINDS } from './shopStatus'
+import { fetchAllRows } from './fetchAllRows'
+import { visiblePoll } from './visiblePoll'
+import { isoToZoned, zonedToIso } from './eventHub'
 import { displayName } from './names'
 import { eventDayKeys, isMultiDay } from './eventDays'
 import {
@@ -21,15 +24,17 @@ const REFUSED_MSG = 'That change was not saved: you can only edit or delete even
 const WEEKDAYS = [[0, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat']]
 const blankForm = () => ({
   title: '', kind: 'build', start: '', end: '', location: '', notes: '',
-  rsvp_enabled: false, capacity: '', mandatory: false,
+  rsvp_enabled: false, capacity: '', mandatory: false, official: true,
   repeat: false, repeatDays: [], repeatUntil: '',
 })
 
-// UTC ISO -> value for <input type="datetime-local"> in the browser's local time.
+// The editor and the calendar both use the shop's wall clock, even away.
 function toLocalInput(iso) {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+  const { date, time } = isoToZoned(iso)
+  return iso ? date + 'T' + time : ''
+}
+function toInstant(input) {
+  return zonedToIso(...input.split('T'))
 }
 // Short date for a multi-day event's time cell (Oct 30).
 function fmtShort(iso) {
@@ -77,6 +82,9 @@ export default function SchedulePage({ session, hasRole }) {
   const roles        = rolesFrom(hasRole)
   const canCreate    = canCreateEvents(roles, caps)
   const canMandatory = canSetMandatory(roles)
+  // Whether a meeting counts for standing: staff only, and only once 0064 is
+  // applied (before it the column is absent and the switch is not shown).
+  const canSetOfficial = (ev) => canMandatory && ev != null && 'official' in ev
   const canEdit      = ev => canEditEvent(ev, session.user, roles, caps)
   const [events, setEvents]   = useState(null)
   const [signups, setSignups] = useState([])
@@ -97,18 +105,24 @@ export default function SchedulePage({ session, hasRole }) {
   const [monthAnchor, setMonthAnchor] = useState(() => firstOfMonth(todayKey()))
   const [selectedDay, setSelectedDay] = useState(() => todayKey()) // day shown below the month grid
 
+  const latest = useRef(0)
+  const [readError, setReadError] = useState('')
+  const [responding, setResponding] = useState(null)
   const load = useCallback(async () => {
-    const [{ data: evData, error: e1 }, { data: suData, error: e2 }, { data: jbData }] = await Promise.all([
-      supabase.from('events').select('*').order('starts_at', { ascending: true }),
-      supabase.from('event_signups').select('event_id, member_id, response, item, profiles(full_name, nickname)'),
+    const request = ++latest.current
+    const [{ data: evData, error: e1 }, { data: suData, error: e2 }, { data: jbData, error: e3 }] = await Promise.all([
+      fetchAllRows(() => supabase.from('events').select('*').order('starts_at').order('id')),
+      fetchAllRows(() => supabase.from('event_signups').select('event_id, member_id, response, item, profiles(full_name, nickname)')
+        .order('event_id').order('member_id')),
       // Job due dates — read-only surfacing on the calendar (this page never edits jobs).
       supabase.from('tasks').select('id, title, due_date, status').not('due_date', 'is', null),
     ])
-    if (e1 || e2) { setError((e1 || e2).message); setEvents([]); return }
-    setError('')
+    if (request !== latest.current) return
+    if (e1 || e2) { setReadError('Could not refresh the schedule. Trying again soon.'); return }
+    setReadError(e3 ? 'Could not load job deadlines.' : '')
     setEvents(evData ?? [])
     setSignups(suData ?? [])
-    setJobDues(jbData ?? [])
+    if (!e3) setJobDues(jbData ?? [])
   }, [])
 
   const myId = session.user.id
@@ -131,20 +145,26 @@ export default function SchedulePage({ session, hasRole }) {
       item: 'item' in patch ? (patch.item || null) : (mine?.item ?? null),
       updated_at: new Date().toISOString(),
     }
+    setResponding(ev.id)
+    setError('')
     const { error: err } = await writeVia(supabase, 'event_rsvp', { p_event: ev.id, p_response: row.response, p_item: row.item },
       { table: 'event_signups', op: 'upsert', values: row, options: { onConflict: 'event_id,member_id' } })
-    if (err) { setError(err.message); return }
-    load()
+    if (err) setError(err.message)
+    await load()
+    setResponding(null)
   }
 
   async function clearSignup(ev) {
+    setResponding(ev.id)
+    setError('')
     const { error: err } = await writeVia(supabase, 'event_clear_response', { p_event: ev.id },
       { table: 'event_signups', op: 'delete', match: { event_id: ev.id, member_id: myId } })
-    if (err) { setError(err.message); return }
-    load()
+    if (err) setError(err.message)
+    await load()
+    setResponding(null)
   }
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load(); return visiblePoll(load, 30000) }, [load])
 
   useEffect(() => {
     let live = true
@@ -159,6 +179,7 @@ export default function SchedulePage({ session, hasRole }) {
       start: toLocalInput(ev.starts_at), end: toLocalInput(ev.ends_at),
       location: ev.location || '', notes: ev.notes || '',
       rsvp_enabled: !!ev.rsvp_enabled, capacity: ev.capacity ?? '', mandatory: !!ev.mandatory,
+      official: ev.official !== false,
     })
     setEditing(ev.id); setEditScope('one'); setError('')
   }
@@ -166,8 +187,11 @@ export default function SchedulePage({ session, hasRole }) {
   async function save(e) {
     e.preventDefault()
     if (!form.start || !form.end) { setError('Start and end are required'); return }
-    const starts_at = new Date(form.start).toISOString()
-    const ends_at   = new Date(form.end).toISOString()
+    const starts_at = toInstant(form.start)
+    const ends_at   = toInstant(form.end)
+    if (toLocalInput(starts_at) !== form.start || toLocalInput(ends_at) !== form.end) {
+      setError('Choose a time that exists in Los Angeles.'); return
+    }
     if (new Date(ends_at) < new Date(starts_at)) { setError('End must be after start'); return }
     setSaving(true); setError('')
     const capNum = parseInt(form.capacity, 10)
@@ -186,20 +210,17 @@ export default function SchedulePage({ session, hasRole }) {
       if (form.repeatDays.length === 0 || !form.repeatUntil) {
         setSaving(false); setError('Pick at least one weekday and a repeat-until date'); return
       }
-      const start = new Date(form.start)
-      const durationMs = new Date(form.end) - start
-      const until = new Date(form.repeatUntil + 'T23:59:59')
-      if (until < start) { setSaving(false); setError('Repeat-until must be on or after the start date'); return }
+      const durationMs = Date.parse(ends_at) - Date.parse(starts_at)
+      const first = form.start.slice(0, 10)
+      if (form.repeatUntil < first) { setSaving(false); setError('Repeat-until must be on or after the start date'); return }
 
       const rows = []
-      const cur = new Date(start); cur.setHours(0, 0, 0, 0)
-      while (cur <= until) {
-        if (form.repeatDays.includes(cur.getDay())) {
-          const s = new Date(cur); s.setHours(start.getHours(), start.getMinutes(), 0, 0)
+      for (let day = first; day <= form.repeatUntil; day = addDays(day, 1)) {
+        if (form.repeatDays.includes(keyToUTC(day).getUTCDay())) {
+          const s = new Date(zonedToIso(day, form.start.slice(11)))
           const e2 = new Date(s.getTime() + durationMs)
           rows.push({ ...payload, starts_at: s.toISOString(), ends_at: e2.toISOString(), created_by: session.user.id })
         }
-        cur.setDate(cur.getDate() + 1)
       }
       if (rows.length === 0) { setSaving(false); setError('No selected weekdays fall in that date range'); return }
 
@@ -222,8 +243,7 @@ export default function SchedulePage({ session, hasRole }) {
     // shift each one to the new time-of-day while keeping its own date.
     const editingEvent = editing !== 'new' ? events.find(ev => ev.id === editing) : null
     if (editingEvent?.series_id && editScope === 'series') {
-      const start = new Date(form.start)
-      const durationMs = new Date(form.end) - start
+      const durationMs = Date.parse(ends_at) - Date.parse(starts_at)
       const fields = {
         title: payload.title, kind: payload.kind, location: payload.location,
         notes: payload.notes, rsvp_enabled: payload.rsvp_enabled, capacity: payload.capacity,
@@ -234,8 +254,7 @@ export default function SchedulePage({ session, hasRole }) {
       // which is all RLS would change anyway.
       const sibs = editableSeriesEvents(events, editingEvent.series_id, session.user, roles, caps)
       const times = sibs.map(sib => {
-        const s = new Date(sib.starts_at)
-        s.setHours(start.getHours(), start.getMinutes(), 0, 0)
+        const s = new Date(zonedToIso(dayKey(sib.starts_at), form.start.slice(11)))
         const e2 = new Date(s.getTime() + durationMs)
         return { id: sib.id, starts_at: s.toISOString(), ends_at: e2.toISOString() }
       })
@@ -274,6 +293,13 @@ export default function SchedulePage({ session, hasRole }) {
         p_capacity: payload.capacity, p_mandatory: payload.mandatory,
       }, { table: 'events', op: 'update', values: { ...payload, updated_at: new Date().toISOString() }, eq: { id: editing },
         select: isStaff ? undefined : 'id' }))
+    if (!res.error && !silentlyRefused(res) && editingEvent && canSetOfficial(editingEvent)
+        && payload.kind === 'meeting' && form.official !== (editingEvent.official !== false)) {
+      // An unofficial meeting counts for no one's standing (0064). Staff only.
+      const off = await writeVia(supabase, 'staff_set_meeting_official', { p_event: editing, p_official: form.official },
+        { table: 'events', op: 'update', values: { official: form.official }, eq: { id: editing } })
+      if (off.error) { setSaving(false); setError(eventWriteMessage(off.error)); return }
+    }
     setSaving(false)
     if (res.error) { setError(eventWriteMessage(res.error)); return }
     if (silentlyRefused(res)) { setEditing(null); await load(); setError(REFUSED_MSG); return }
@@ -298,6 +324,7 @@ export default function SchedulePage({ session, hasRole }) {
   }
 
   if (events === null) {
+    if (readError) return <div className="sch-wrap"><p className="sch-error" role="alert">{readError}</p></div>
     return <div className="sch-wrap sch-loading"><div className="sch-spinner" /></div>
   }
 
@@ -350,6 +377,7 @@ export default function SchedulePage({ session, hasRole }) {
               <span className="sch-event-title">{ev.title}</span>
               {ev.series_id && <span className="sch-series-tag" title="Part of a recurring series">series</span>}
               {ev.mandatory && <span className="sch-mandatory-tag" title="Mandatory — all active members reminded">mandatory</span>}
+              {ev.kind === 'meeting' && ev.official === false && <span className="sch-series-tag" title="Not official: does not count toward the 80% meeting rule">not counted</span>}
               {full && <span className="sch-full-tag">FULL</span>}
             </div>
             {ev.location && <span className="sch-event-loc hud-mono">@ {ev.location}</span>}
@@ -378,10 +406,10 @@ export default function SchedulePage({ session, hasRole }) {
               {RESPONSES.map(([val, label]) => (
                 <button key={val}
                   className={`sch-rsvp-btn${mine?.response === val ? ' on' : ''}`}
-                  onClick={() => upsertSignup(ev, { response: val })}
+                  disabled={responding !== null} onClick={() => upsertSignup(ev, { response: val })}
                 >{label}</button>
               ))}
-              {mine && <button className="sch-rsvp-clear" onClick={() => clearSignup(ev)}>Clear</button>}
+              {mine && <button className="sch-rsvp-clear" disabled={responding !== null} onClick={() => clearSignup(ev)}>Clear</button>}
             </div>
 
             {mine && mine.response !== 'declined' && (
@@ -390,7 +418,7 @@ export default function SchedulePage({ session, hasRole }) {
                   value={itemDraft[ev.id] ?? ''}
                   onChange={e => setItemDraft(d => ({ ...d, [ev.id]: e.target.value }))} />
                 <button className="sch-save sch-rsvp-item-save"
-                  onClick={() => upsertSignup(ev, { item: (itemDraft[ev.id] ?? '').trim() })}>Save</button>
+                  disabled={responding !== null} onClick={() => upsertSignup(ev, { item: (itemDraft[ev.id] ?? '').trim() })}>Save</button>
               </div>
             )}
 
@@ -425,8 +453,8 @@ export default function SchedulePage({ session, hasRole }) {
   }
 
   // ── Agenda ──
-  const agendaGroups = buildGroups(events.filter(ev => (showPast || new Date(ev.ends_at) >= now) && passMine(ev)))
-  const pastCount = events.length - events.filter(ev => new Date(ev.ends_at) >= now).length
+  const agendaGroups = buildGroups(events.filter(ev => (showPast || new Date(ev.ends_at) > now) && passMine(ev)))
+  const pastCount = events.length - events.filter(ev => new Date(ev.ends_at) > now).length
 
   // Job due dates by calendar day (due_date is already a 'YYYY-MM-DD' day key).
   // Overdue = due before today and not yet completed.
@@ -456,7 +484,7 @@ export default function SchedulePage({ session, hasRole }) {
   // ── Conflict detection for the form (overlap: new.start < other.end && new.end > other.start) ──
   const conflicts = (() => {
     if (editing === null || !form.start || !form.end) return []
-    const s = new Date(form.start), e = new Date(form.end)
+    const s = new Date(toInstant(form.start)), e = new Date(toInstant(form.end))
     if (!(e > s)) return []
     return events.filter(ev => ev.id !== editing && s < new Date(ev.ends_at) && e > new Date(ev.starts_at))
   })()
@@ -493,6 +521,7 @@ export default function SchedulePage({ session, hasRole }) {
           </nav>
         )}
 
+        {readError && <p className="sch-error" role="alert">{readError}</p>}
         {error && <p className="sch-error" onClick={() => setError('')}>{error}</p>}
 
         {confirmDel && (
@@ -588,7 +617,7 @@ export default function SchedulePage({ session, hasRole }) {
                   <input type="checkbox" checked={form.repeat}
                     onChange={e => setForm(f => {
                       // Pre-select the start day's weekday when turning repeat on.
-                      const startDay = f.start ? new Date(f.start).getDay() : null
+                      const startDay = f.start ? keyToUTC(f.start.slice(0, 10)).getUTCDay() : null
                       return {
                         ...f, repeat: e.target.checked,
                         repeatDays: e.target.checked && f.repeatDays.length === 0 && startDay != null
@@ -650,6 +679,17 @@ export default function SchedulePage({ session, hasRole }) {
                   <span className="sch-label">Mandatory</span>
                 </label>
                 <span className="sch-repeat-hint">Reminds every active member regardless of RSVP.</span>
+              </div>
+            )}
+            {form.kind === 'meeting' && editing !== 'new' && editScope !== 'series'
+              && canSetOfficial(events.find(ev => ev.id === editing)) && (
+              <div className="sch-field">
+                <label className="sch-toggle">
+                  <input type="checkbox" checked={form.official}
+                    onChange={e => setForm(f => ({ ...f, official: e.target.checked }))} />
+                  <span className="sch-label">Official meeting</span>
+                </label>
+                <span className="sch-repeat-hint">Counts toward the 80% meeting rule. Turn off for a meeting that was not official.</span>
               </div>
             )}
             <div className="sch-form-actions">

@@ -1,5 +1,5 @@
 # 48 Where the handbook leaves the absence rules open, what does the app do?
-- Raised: 2026-10-22 by the feedback inbox session (ledger 0016), from feedback d56ab62c (Ezio Veneziano: "Adjust the absence function to adhere to the handbook perfectly")
+- Raised: 2026-10-22 by the feedback inbox session (ledger 0016), from feedback d56ab62c (a student: "Adjust the absence function to adhere to the handbook perfectly")
 - Status: open
 - Default if nobody decides: the five readings below, as built in `0025_absence_handbook.sql` and `src/standing.js`.
 - Decided: --

@@ -50,8 +50,8 @@ export default {
    if (!eligible(c)) return no()
    const a = c.args, v = activeVenues(c).find(v => v.id === a.p_event)
    if (!v) return no('Event check-in is not active', '22023')
-   if (!v.exempt && (a.p_lat == null || a.p_lon == null || a.p_accuracy > 100)) return no('Precise location required', '22023')
-   const id = c.uuid(); c.engine.insertRow('attendance_events', { id, user_id: c.user.id, type: 'in', event_time: c.now.toISOString(), location: `event:${v.id}`, method: 'nfc', category: 'competition', geo_ok: !v.exempt, verified: false, manual_entry: false }); return ok(id)
+   // Location is not checked (0065); geo_ok is null, not checked.
+   const id = c.uuid(); c.engine.insertRow('attendance_events', { id, user_id: c.user.id, type: 'in', event_time: c.now.toISOString(), location: `event:${v.id}`, method: 'nfc', category: 'competition', geo_ok: null, verified: false, manual_entry: false }); return ok(id)
   },
   mentor_set_rotation_member: c => {
    if (!mentor(c)) return no('Mentors only')

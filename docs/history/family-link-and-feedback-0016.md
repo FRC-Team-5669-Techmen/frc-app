@@ -126,7 +126,7 @@ report should now carry; nothing was written to the live inbox.
     admin, filling the composer from the event. Not built: scheduled sends.
     No real Discord send. Status: done.
 
-**Part C, scouting (recorded, not built):** 449543dd and df99a056 (Azad,
+**Part C, scouting (recorded, not built):** 449543dd and df99a056 (a student,
 `/scouting/f3df7044-e110-4ad4-9ad1-8ceea4b8fe79`). `docs/scouting/RESUME.md`
 names no review queue on main, and `docs/scouting/**` is scouting-owned, so
 both are listed in the session report word for word, not written anywhere.
