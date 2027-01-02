@@ -199,27 +199,38 @@ async function walk(role, width) {
         const m = await page.evaluate(measure)
         const t = await page.evaluate(targets)
         const dim = await page.evaluate(contrast, (await page.screenshot({ scale: 'css', timeout: 6000 })).toString('base64'))
-        const covered = []
+        const covered = [], settling = []
         if (width === 375 && t.editable && theme === 'dark') {
           await page.setViewportSize({ width, height: 440 })
-          covered.push(...await page.evaluate(async () => {
-            const missed = []
+          const result = await page.evaluate(async () => {
+            const missed = [], moving = []
             for (const e of window.fields) {
               if (e.disabled || !e.offsetWidth) continue
               e.focus()
               await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))
-              const b = e.getBoundingClientRect()
-              const v = visualViewport
-              const middle = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
-              if (b.bottom > v.offsetTop + v.height + 1 || b.top < v.offsetTop - 1 || middle !== e) {
-                missed.push([e.className || e.type, Math.round(b.top), Math.round(b.bottom), Math.round(v.height)])
+              const obstruction = () => {
+                const b = e.getBoundingClientRect(), v = visualViewport
+                const middle = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)
+                if (b.bottom > v.offsetTop + v.height + 1 || b.top < v.offsetTop - 1 || middle !== e) {
+                  return [e.className || e.type, Math.round(b.top), Math.round(b.bottom), Math.round(v.height)]
+                }
               }
+              const first = obstruction()
+              if (!first) continue
+              // The visual viewport resize callback can arrive after the first
+              // paint. Keep both measurements without scrolling on the app's behalf.
+              await new Promise(r => setTimeout(r, 250))
+              const last = obstruction()
+              if (last) missed.push(last)
+              else moving.push(first)
             }
-            return missed
-          }))
+            return { missed, moving }
+          })
+          covered.push(...result.missed)
+          settling.push(...result.moving)
           await page.setViewportSize({ width, height: 812 })
         }
-        record({ ...base, scale, theme, ...m, ...t, ax, focus, covered, dim, errors })
+        record({ ...base, scale, theme, ...m, ...t, ax, focus, covered, settling, dim, errors })
       }
       await page.evaluate(paint, { scale: 1, theme: 'dark' })
       if (width === 375 && !option('visual', false)) {
