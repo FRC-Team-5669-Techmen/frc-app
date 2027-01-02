@@ -33,7 +33,7 @@ export const TOOLS = Object.freeze([
   { id: 'roller', title: 'Intake roller', short: 'Roller', blurb: 'Surface speed against the drivetrain, and the push when a ball jams.',
     fields: { m: o('x60', motorIds), foc: b(true), n: n(1, 1, 3), g: n(3, 1, 20), rd: n(2 * IN, 1 * IN, 4 * IN), lim: n(60, 0, 200), eff: n(0.9, 0.5, 1), v: n(12, 4, 13), ds: n(4.39, 1, 6) } },
   { id: 'belt', title: 'Belts, chain and gears', short: 'Belts', blurb: 'Exact center distance for a belt or chain, the loops nearest a spacing you want, and gear centers.',
-    fields: { bt: o('htd5', ['htd5', 'gt2', 'chain25', 'chain35']), t1: n(18, 8, 84), t2: n(36, 8, 84), lp: n(80, 20, 300), cc: n(4, 0.5, 30), g1: n(12, 8, 120), g2: n(60, 8, 120), dp: o('20', ['20', '32']) } },
+    fields: { bt: o('htd5', ['htd5', 'gt2', 'chain25', 'chain35']), t1: n(18, 8, 84), t2: n(36, 8, 84), lp: n(80, 10, 600), cc: n(4, 0.5, 30), g1: n(12, 8, 120), g2: n(60, 8, 120), dp: o('20', ['20', '32']) } },
   { id: 'reference', title: 'Reference tables', short: 'Tables', blurb: 'The robot’s CAN IDs, bolt and tap sizes, gear and belt pitch, and wire size for each breaker.',
     fields: { tab: o('can', ['can', 'bolts', 'pitch', 'wire', 'motors']) } },
 ])
@@ -50,20 +50,21 @@ export const ASSUMED = Object.freeze({
 export const toolById = (id) => TOOLS.find((t) => t.id === id) ?? TOOLS[0]
 export const defaults = (tool) => Object.fromEntries(Object.entries(toolById(tool).fields).map(([k, f]) => [k, f.def]))
 
-function parse(f, raw) {
-  if (raw === null || raw === undefined || raw === '') return f.def
+function parse(f, raw, key) {
+  if (raw === null || raw === undefined || String(raw).trim() === '') return f.def
   if (f.type === 'bool') return raw === '1' || raw === 'true'
   if (f.type === 'opt') return f.options.includes(raw) ? raw : f.def
   const v = Number(raw)
   if (!Number.isFinite(v)) return f.def
-  return Math.min(f.max, Math.max(f.min, v))
+  const count = ['n', 'g1', 'g2', 't1', 't2', 'lp'].includes(key)
+  return Math.min(f.max, Math.max(f.min, count ? Math.round(v) : v))
 }
 
 /** The tool, units, data set and every value, from a URLSearchParams. Garbage falls back to the default; numbers clamp to bounds. */
 export function decode(params) {
   const get = (k) => (typeof params.get === 'function' ? params.get(k) : params[k])
   const tool = toolById(get('t'))
-  const values = Object.fromEntries(Object.entries(tool.fields).map(([k, f]) => [k, parse(f, get(k))]))
+  const values = Object.fromEntries(Object.entries(tool.fields).map(([k, f]) => [k, parse(f, k === 'd' ? get('distance') ?? get('d') : get(k), k)]))
   return { tool: tool.id, units: get('u') === 'imp' ? 'imperial' : 'metric', data: get('d') === 'dyno' ? 'dyno' : 'sheet', values }
 }
 
@@ -81,7 +82,7 @@ export function encode({ tool, units = 'metric', data = 'sheet', values = {} }) 
     if (v === undefined || v === f.def) continue
     if (f.type === 'bool') p.set(k, v ? '1' : '0')
     else if (f.type === 'opt') p.set(k, v)
-    else if (Number.isFinite(v) && Math.abs(v - f.def) > 1e-12) p.set(k, short(v))
+    else if (Number.isFinite(v) && Math.abs(v - f.def) > 1e-12) p.set(k === 'd' ? 'distance' : k, short(v))
   }
   return p.toString()
 }

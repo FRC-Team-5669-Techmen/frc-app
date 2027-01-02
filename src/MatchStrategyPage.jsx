@@ -1,3 +1,4 @@
+import ReadAge from './ReadAge'
 // Match strategy (ledger 0046, migration 0060).
 //   /strategy/:eventId              our matches: predicted score, win chance,
 //                                   Must win / Swing, bonus RP, plan status
@@ -64,8 +65,13 @@ function Strategy({ uid, eventId, matchKey }) {
   return <ListView d={d} eventId={eventId} online={online} />
 }
 
+function Ages({ d }) {
+  return <small><ReadAge label="Feed" at={d.results?.fetched_at} /> · <ReadAge label="Scouts" at={d.data?.cachedAt} /> · <ReadAge label="Plans" at={d.shared?.readAt} /></small>
+}
+
 function Notes({ d, online }) {
   return <>
+    <Ages d={d} />
     {d.missing && <p className="stg-note" data-strategy-missing>Shared plans are not set up yet. You can still see predictions; plans stay on this device until they are.</p>}
     {!online && <p className="stg-note" data-strategy-offline>No signal. Showing the last copy; changes wait on this device.</p>}
     {d.error && <p className="stg-error" role="alert">{d.error}</p>}
@@ -491,6 +497,7 @@ function DriveView({ d, eventId, matchKey, entry }) {
         <h1>{matchLabel(matchKey)} {entry && <span className={`stg-side stg-${entry.color}`}>{entry.color.toUpperCase()}</span>}</h1>
         {entry && !entry.played && <Gauge chance={entry.chance} color={entry.color} big />}
       </header>
+      <Ages d={d} />
       {!server && <p className="stg-note">No plan saved for this match yet.</p>}
       <ol className="stg-drive-roles">
         {(entry?.alliance ?? []).map((t, i) => (

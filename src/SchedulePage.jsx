@@ -1,3 +1,4 @@
+import ReadAge from './ReadAge'
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -106,6 +107,7 @@ export default function SchedulePage({ session, hasRole }) {
   const [selectedDay, setSelectedDay] = useState(() => todayKey()) // day shown below the month grid
 
   const latest = useRef(0)
+  const [readAt, setReadAt] = useState(null)
   const [readError, setReadError] = useState('')
   const [responding, setResponding] = useState(null)
   const load = useCallback(async () => {
@@ -120,6 +122,7 @@ export default function SchedulePage({ session, hasRole }) {
     if (request !== latest.current) return
     if (e1 || e2) { setReadError('Could not refresh the schedule. Trying again soon.'); return }
     setReadError(e3 ? 'Could not load job deadlines.' : '')
+    setReadAt(Date.now())
     setEvents(evData ?? [])
     setSignups(suData ?? [])
     if (!e3) setJobDues(jbData ?? [])
@@ -324,7 +327,7 @@ export default function SchedulePage({ session, hasRole }) {
   }
 
   if (events === null) {
-    if (readError) return <div className="sch-wrap"><p className="sch-error" role="alert">{readError}</p></div>
+    if (readError) return <div className="sch-wrap"><h1 className="sch-title">Schedule</h1><p className="sch-error" role="alert">{readError}</p><button className="sch-rsvp-btn sch-retry" onClick={load}>Try again</button></div>
     return <div className="sch-wrap sch-loading"><div className="sch-spinner" role="status" aria-label="Loading schedule" /></div>
   }
 
@@ -521,7 +524,8 @@ export default function SchedulePage({ session, hasRole }) {
           </nav>
         )}
 
-        {readError && <p className="sch-error" role="alert">{readError}</p>}
+        <small><ReadAge at={readAt} label="Updated" /></small>
+        {readError && <p className="sch-error" role="alert">{readError} <button className="sch-rsvp-btn sch-retry" onClick={load}>Try again</button></p>}
         {error && <p className="sch-error" onClick={() => setError('')}>{error}</p>}
 
         {confirmDel && (

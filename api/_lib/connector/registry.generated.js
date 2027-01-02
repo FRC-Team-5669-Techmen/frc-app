@@ -7,9 +7,9 @@ export default {
   "functions_called": 271,
   "registry_functions": 283,
   "reachable": 267,
-  "read": 50,
+  "read": 49,
   "undo": 6,
-  "confirm": 209,
+  "confirm": 210,
   "by_argument": 2,
   "generated": 226,
   "excluded_functions": 16,
@@ -2083,15 +2083,15 @@ export default {
      "retset": false
     }
    ],
-   "writes": false,
+   "writes": true,
    "gates": [
     "is_admin"
    ],
    "called_from": [
     "src/RosterParticipation.jsx"
    ],
-   "describe": "Preview who would fold today without saving standing, notices or roster changes. (A read.)",
-   "level": "read"
+   "describe": "Preview who would fold today without saving standing, notices or roster changes. (A change: asks first.)",
+   "level": "confirm"
   },
   "admin_reclassify_account": {
    "name": "admin_reclassify_account",
@@ -7994,9 +7994,8 @@ export default {
    "writes": false,
    "gates": [],
    "called_from": [
-    "src/PitDisplayPage.jsx",
     "src/scouting/PickBoard.jsx",
-    "src/strategy/useStrategyData.js"
+    "src/scouting/useBoardSource.js"
    ],
    "describe": "Read an event's shared pick board (Must pick / Avoid marks, the live alliance selection, match results). (A read.)",
    "level": "read"

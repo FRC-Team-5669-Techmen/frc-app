@@ -365,6 +365,7 @@
   padding: 0.35rem 0.8rem;
   cursor: pointer;
 }
+.sch-retry { min-height: 44px; }
 .sch-rsvp-btn:hover { border-color: var(--gold); }
 .sch-rsvp-btn.on {
   background: var(--gold-fill);

@@ -140,8 +140,11 @@ describe('observation options on the scouting page', () => {
     await settle(() => card() && card().textContent.includes('1 to review'), 'review count')
     const req = card().querySelector('[data-option="handles_shifts"]')
     expect(req.textContent).toContain('Some robots sit idle')
+    fixture.setLatency(40)
     await click([...req.querySelectorAll('button')].find(b => b.textContent === 'Turn on'))
     await settle(() => optionRows().find(o => o.key === 'handles_shifts').status === 'active', 'approved')
+    // The row changes before the second read that refreshes the card.
+    await settle(() => card()?.textContent.includes('3 on'), 'approved option shown')
     expect(card().textContent).toContain('3 on')
     await unmount(); host.innerHTML = ''
     await mount('student')

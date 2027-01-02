@@ -16,6 +16,7 @@ import { loadScoutingEvent } from '../scouting/client'
 import { projectRecords } from '../scouting/projection'
 import { importedMapKey } from '../scouting/pit-map-model'
 import { useEventFeed } from '../scouting/eventLink'
+import { useBoardSource } from '../scouting/useBoardSource'
 import { boardInputs, feedResults, latestResults, rankRows, OUR_TEAM } from '../scouting/board'
 import { strategyOutlook } from './predict'
 import { cachedStrategy, cacheStrategy } from './sync'
@@ -25,7 +26,8 @@ const POLL_MS = 15000
 
 export function useStrategyData(uid, eventId) {
   const [data, setData] = useState(null)
-  const [board, setBoard] = useState(null)
+  const [boardError, setBoardError] = useState(null)
+  const board = useBoardSource(eventId, undefined, setBoardError)
   const [prior, setPrior] = useState(null)
   const [shared, setShared] = useState(() => cachedStrategy(eventId))
   const [missing, setMissing] = useState(false)
@@ -48,11 +50,6 @@ export function useStrategyData(uid, eventId) {
         if (snap.error && !snap.offline && !snap.missing) setError(snap.error.message || String(snap.error))
       } catch (e) { if (alive.current) setError(e?.message || String(e)) }
     })()
-    supabase.rpc('scouting_pick_board_get', { p_event: eventId }).then(r => {
-      if (!alive.current) return
-      if (r.error && !isSchemaMissing(r.error)) setError('The match schedule could not refresh. Reload to try again.')
-      else setBoard(r.data)
-    })
     return () => { alive.current = false; store?.close?.() }
   }, [uid, eventId])
 
@@ -66,7 +63,8 @@ export function useStrategyData(uid, eventId) {
       return
     }
     setMissing(false); setDenied(false)
-    setShared(r.data); cacheStrategy(eventId, r.data)
+    const next = { ...r.data, readAt: Date.now() }
+    setShared(next); cacheStrategy(eventId, next)
   }, [eventId])
   useEffect(() => {
     loadShared()
@@ -75,10 +73,10 @@ export function useStrategyData(uid, eventId) {
   }, [loadShared])
 
   const confirmed = useMemo(() => projectRecords(data?.records ?? [], [], uid, eventId).confirmed, [data, uid, eventId])
-  const settings = board?.state?.settings ?? {}
+  const settings = board?.settings ?? {}
   const linked = useEventFeed(data?.event, settings.event_key || importedMapKey(confirmed) || '', { detail: true })
   const live = useMemo(() => feedResults(linked.feed, linked.key), [linked.feed, linked.key])
-  const results = latestResults(live, board?.state?.matches ?? null)
+  const results = latestResults(live, board?.matches ?? null)
   const ourTeam = Number(settings.our_team) || OUR_TEAM
 
   useEffect(() => {
@@ -96,6 +94,8 @@ export function useStrategyData(uid, eventId) {
   return {
     loading: !data && !shared, data, event: data?.event ?? null, linked, results, ourTeam, rows, rowOf, outlook, plans,
     plays: shared?.plays ?? null, access: { manager: !!shared?.manager, coach: shared?.coach ?? [] },
-    missing, denied, error, store: storeRef, reload: loadShared, setShared: next => { setShared(next); cacheStrategy(eventId, next) }, shared,
+    missing, denied,
+    error: error || (boardError && !isSchemaMissing(boardError) ? 'The match schedule could not refresh. Reload to try again.' : ''),
+    store: storeRef, reload: loadShared, setShared: next => { setShared(next); cacheStrategy(eventId, next) }, shared,
   }
 }

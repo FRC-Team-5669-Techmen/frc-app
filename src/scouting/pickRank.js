@@ -19,6 +19,8 @@
 //     strategy lead's Must pick, Avoid and bump, shown separately from the
 //     automatic number so the board never hides what the data says.
 
+import { uniqueMatches } from './results.js'
+
 export const TOWER_POINTS = Object.freeze({
   auto: Object.freeze({ Level1: 15, Level2: 15, Level3: 15 }),
   end: Object.freeze({ Level1: 10, Level2: 20, Level3: 30 }),
@@ -85,14 +87,21 @@ const level = (v) => {
  * fuel, tower, rp and fouls are null where the provider gave no breakdown.
  */
 export function compactMatches(matches) {
-  return (Array.isArray(matches) ? matches : []).flatMap(m => {
+  return uniqueMatches(matches).flatMap(m => {
     if (typeof m?.key !== 'string' || !m.alliances) return []
     const lvl = /_qm\d+$/i.test(m.key) ? 'qm' : /_(sf|f|qf|ef)\d+m\d+$/i.test(m.key) ? 'po' : 'other'
     const side = color => {
       const a = m.alliances[color] ?? {}
       const bd = a.score_breakdown && typeof a.score_breakdown === 'object' ? a.score_breakdown : null
       const teams = Array.isArray(a.teams) ? a.teams : []
-      const tower = bd ? teams.map((_, i) => (TOWER_POINTS.auto[level(bd[`autoTowerRobot${i + 1}`])] ?? 0) + (TOWER_POINTS.end[level(bd[`endGameTowerRobot${i + 1}`])] ?? 0)) : null
+      const tower = bd ? teams.map((_, i) => {
+        const points = phase => {
+          const v = bd[`${phase}TowerRobot${i + 1}`]
+          return /^none$/i.test(v) ? 0 : TOWER_POINTS[phase === 'auto' ? 'auto' : 'end'][level(v)]
+        }
+        const auto = points('auto'), end = points('endGame')
+        return finite(auto) && finite(end) ? auto + end : null
+      }) : null
       const fuel = bd && finite(bd.hubScore?.totalPoints) ? bd.hubScore.totalPoints : null
       return { teams, score: finite(a.score) && a.score >= 0 ? a.score : null, fuel, tower, rp: bd && finite(bd.rp) ? bd.rp : null, fouls: bd && finite(bd.foulPoints) ? bd.foulPoints : null }
     }
@@ -147,13 +156,23 @@ export function dataRatings(teams, matches, prior = new Map(), { lambda = 2 } = 
     const fp = new Map(teams.map(t => [t, fuelPrior(t)]))
     const fuel = solveRidge(fuelRows, { lambda, prior: fp })
     const towerBy = new Map()
-    for (const a of withBreakdown) a.teams.forEach((t, i) => { if (!towerBy.has(t)) towerBy.set(t, []); towerBy.get(t).push(a.tower[i] ?? 0) })
+    for (const a of withBreakdown) a.teams.forEach((t, i) => { if (!finite(a.tower[i])) return; if (!towerBy.has(t)) towerBy.set(t, []); towerBy.get(t).push(a.tower[i]) })
+    // A team with only score-only matches still has an OPR. Do not
+    // discard its entire sample when another alliance gets a breakdown.
+    const fallback = played.length > withBreakdown.length
+      ? solveRidge(played.map(a => ({ teams: a.teams, y: a.score })), { lambda, prior: new Map(teams.map(t => [t, priorTotal(t)])), fallback: fallbackTotal })
+      : null
     for (const t of teams) {
+      if (!fuel.has(t) && fallback?.has(t)) {
+        const r = fallback.get(t)
+        out.set(t, { fuel: null, tower: null, points: round1(r.value), matches: r.n, climbs: null, source: 'event', priorTotal: priorTotal(t) })
+        continue
+      }
       const f = fuel.get(t), tw = towerBy.get(t) ?? [], tp = towerPrior(t)
       const towerValue = tw.length ? (tw.reduce((s, x) => s + x, 0) + 2 * (tp ?? mean(tw))) / (tw.length + 2) : tp
       const fuelValue = f ? f.value : fuelPrior(t)
       out.set(t, { fuel: round1(fuelValue), tower: round1(towerValue), points: finite(fuelValue) || finite(towerValue) ? round1((fuelValue ?? 0) + (towerValue ?? 0)) : null,
-        towerExact: tw.length > 0, matches: Math.max(f?.n ?? 0, tw.length), climbs: tw.length ? tw.filter(x => x > 0).length : null, source: f?.n ? 'event' : finite(priorTotal(t)) ? 'prior' : 'none', priorTotal: priorTotal(t) })
+        towerExact: tw.length > 0, towerMatches: tw.length, matches: Math.max(f?.n ?? 0, tw.length), climbs: tw.length ? tw.filter(x => x > 0).length : null, source: f?.n ? 'event' : finite(priorTotal(t)) ? 'prior' : 'none', priorTotal: priorTotal(t) })
     }
     return out
   }
@@ -231,7 +250,7 @@ export function teamValue(data, s = scoutSignals()) {
   if (data?.source === 'event') reasons.push(`${round1(points)} pts a match over ${data.matches} matches`)
   else if (data?.source === 'prior') reasons.push(`${round1(points)} pts a match from the 2026 season`)
   else reasons.push(`${round1(points)} pts a match from our scouts`)
-  if (finite(data?.climbs) && data.matches) reasons.push(`climbed ${data.climbs} of ${data.matches}`)
+  if (finite(data?.climbs) && data.matches) reasons.push(`climbed ${data.climbs} of ${data.towerMatches ?? data.matches}`)
   if (s.troubleN) reasons.push(s.troubleBad ? `broke down in ${s.troubleBad} of ${s.troubleN} scouted` : `no breakdowns in ${s.troubleN} scouted`)
   if (finite(s.defense)) reasons.push(`defense ${Math.round(s.defense * 5 * 10) / 10}/5`)
   if (s.voteTier != null) reasons.push(`scouts: tier ${s.voteTier} (${s.voteN})`)

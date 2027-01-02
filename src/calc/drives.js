@@ -26,6 +26,7 @@ export function pitchRadius(kind, pitch, teeth) {
 // The wrap uses teeth * pitch / 2 pi for chain too: a link-counted loop puts
 // N / 2 links on a half wrap, which is what the standard chain formula assumes.
 const wrapRadius = (pitch, teeth) => (teeth * pitch) / (2 * Math.PI)
+const clearance = (b, a, c) => pitchRadius(b.kind, b.pitch, a) + pitchRadius(b.kind, b.pitch, c)
 const wrapLength = (C, R, r) => {
   const a = Math.asin((R - r) / C)
   return 2 * C * Math.cos(a) + Math.PI * (R + r) + 2 * a * (R - r)
@@ -44,7 +45,7 @@ export function centerDistance({ type = 'htd5', teeth1, teeth2, loopTeeth }) {
     if (wrapLength(mid, R, r) < L) lo = mid; else hi = mid
   }
   const C = (lo + hi) / 2
-  return C - (R + r) > 0 ? C : null // pulleys must not overlap
+  return C > clearance(b, teeth1, teeth2) ? C : null // pulleys must not overlap
 }
 
 /** Loop length in teeth (links) for a wanted center distance; not an integer. */
@@ -52,6 +53,7 @@ export function loopFor({ type = 'htd5', teeth1, teeth2, center }) {
   const b = beltById(type)
   const R = wrapRadius(b.pitch, Math.max(teeth1, teeth2))
   const r = wrapRadius(b.pitch, Math.min(teeth1, teeth2))
+  if (center <= clearance(b, teeth1, teeth2)) return null
   return wrapLength(center, R, r) / b.pitch
 }
 
@@ -60,6 +62,7 @@ export function nearestLoops({ type = 'htd5', teeth1, teeth2, center, step }) {
   const b = beltById(type)
   const inc = step ?? (b.kind === 'chain' ? 2 : 5)
   const exact = loopFor({ type, teeth1, teeth2, center })
+  if (exact === null) return { exact, options: [] }
   const below = Math.floor(exact / inc) * inc
   const out = []
   for (const n of [below - inc, below, below + inc, below + 2 * inc]) {

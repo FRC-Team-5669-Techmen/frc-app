@@ -1,3 +1,4 @@
+import ReadAge from './ReadAge'
 import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -101,7 +102,7 @@ export default function BatteriesPage({ session, hasRole = () => false }) {
     }
     const ids = [...new Set((r.data ?? []).map((x) => x.member_id))]
     const p = ids.length ? await pagedRead(() => supabase.from('profiles').select('id, full_name, nickname', { count: 'exact' }).in('id', ids)) : { data: [] }
-    setState({ loading: false, batteries: b.data ?? [], runs: r.data ?? [], events: ev.data ?? [], names: new Map((p.data ?? []).map((x) => [x.id, displayName(x)])) })
+    setState({ loading: false, loadedAt: Date.now(), batteries: b.data ?? [], runs: r.data ?? [], events: ev.data ?? [], names: new Map((p.data ?? []).map((x) => [x.id, displayName(x)])) })
   }, [])
   useEffect(() => { if (!parentOnly) load() }, [load, parentOnly])
 
@@ -141,7 +142,7 @@ export default function BatteriesPage({ session, hasRole = () => false }) {
         <div>
           <span className="ba-eyebrow">Pit electrical</span>
           <h1 className="ba-title">Batteries</h1>
-          <p className="ba-sub">Good first, then batteries to check. Tap a battery for its history.</p>
+          <p className="ba-sub">Good first, then batteries to check. Tap a battery for its history. <ReadAge at={state.loadedAt} label="Updated" /></p>
         </div>
         <div className="ba-head-actions">
           <button className="ba-primary" disabled={!board.some((b) => b.status !== 'retired')}

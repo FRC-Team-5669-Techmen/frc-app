@@ -20,7 +20,9 @@ export function Slider({ label, k, value, onChange, kind, units, min, max, step,
   useEffect(() => { setText(String(round(shown, d))) }, [shown, d])
   const commit = (raw) => {
     const v = Number(raw)
-    if (raw === '' || !Number.isFinite(v)) return setText(String(round(shown, d)))
+    const current = String(round(shown, d))
+    setText(current)
+    if (raw === '' || raw === current || !Number.isFinite(v)) return
     onChange(Math.min(max, Math.max(min, fromShown(v, kind, units))))
   }
   return (

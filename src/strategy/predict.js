@@ -73,7 +73,7 @@ export function predictAlliance(teams, ratings) {
     score += v
     return { team: Number(t), points: v }
   })
-  return { score: round1(score), unknown, parts }
+  return { score: known.length ? round1(score) : null, unknown, parts }
 }
 
 // Abramowitz and Stegun 7.1.26: |error| < 1.5e-7.
@@ -138,7 +138,7 @@ export function bonusOutlook(samples, score) {
 export function predictMatch(match, ratings, spread) {
   const red = predictAlliance(match.red?.teams, ratings), blue = predictAlliance(match.blue?.teams, ratings)
   const sd = spread?.sd ?? 20
-  const redWins = winChance(red.score - blue.score, sd)
+  const redWins = finite(red.score) && finite(blue.score) ? winChance(red.score - blue.score, sd) : null
   return { red, blue, sd, redWins, blueWins: redWins == null ? null : 1 - redWins }
 }
 
@@ -205,7 +205,7 @@ export function strategyOutlook({ matches, rows, ourTeam, captains = 8 }) {
       chance, bonus: bonusOutlook(samples, ours.score) }
   })
   for (const o of list) {
-    if (o.played || o.match.level !== 'qm') { o.flag = null; continue }
+    if (o.played || o.match.level !== 'qm' || !finite(o.chance)) { o.flag = null; continue }
     const win = projectRanking(matches, ratings, spread, samples, new Map([[o.key, o.color]]))
     const loss = projectRanking(matches, ratings, spread, samples, new Map([[o.key, o.color === 'red' ? 'blue' : 'red']]))
     o.rankIfWin = rankOf(win, us); o.rankIfLoss = rankOf(loss, us)
@@ -213,7 +213,7 @@ export function strategyOutlook({ matches, rows, ourTeam, captains = 8 }) {
       : o.chance >= 0.35 && o.chance <= 0.65 ? 'swing' : o.chance > 0.65 ? 'favored' : 'underdog'
   }
   const projected = projectRanking(matches, ratings, spread, samples)
-  return { list, spread, samples: samples.length, projectedRank: rankOf(projected, us) || null, teams: projected.length, captains }
+  return { list, spread, samples: samples.length, projectedRank: [...ratings.values()].some(finite) ? rankOf(projected, us) || null : null, teams: projected.length, captains }
 }
 
 export const FLAG_TEXT = Object.freeze({ must: 'Must win', swing: 'Swing', favored: 'Favored', underdog: 'Underdog' })

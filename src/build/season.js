@@ -75,3 +75,44 @@ export function roleWeeks(items, area, phase, today) {
 export function roleProgress(items) {
   return { done: items.filter((i) => i.state === 'done').length, of: items.length }
 }
+
+// Validate fields used by the page before replacing a good picture. 0057
+// omitted roles. A failed read must not turn into a zero or a new season.
+const date = s => typeof s === 'string' && /^\d{4}-\d\d-\d\d$/.test(s) && Number.isFinite(Date.parse(s))
+const text = s => typeof s === 'string'
+const list = (items, check) => Array.isArray(items) && items.every(i => i != null && check(i))
+const count = n => Number.isInteger(n) && n >= 0
+function usable(d) {
+  const s = d?.season
+  return d?.ok && s && Number.isInteger(s.year) && [s.kickoff_on, s.functional_on, s.integrated_on].every(date)
+    && (s.game_name == null || text(s.game_name))
+    && list(d.robots, r => text(r.code) && text(r.name))
+    && list(d.my_areas, text) && list(d.leads, l => text(l.area) && text(l.name))
+    && list(d.mine, w => text(w.part_number) && text(w.robot) && count(w.made))
+    && list(d.milestones, m => text(m.title) && date(m.due_on) && (!m.ends_on || date(m.ends_on)))
+    && (d.roles === undefined || list(d.roles, i => text(i.area) && text(i.title) && Number.isInteger(i.week)
+      && Object.hasOwn(STATE_LABEL, i.state) && (!i.due_on || date(i.due_on))))
+    && list(d.parts, p => text(p.part_number) && (p.description == null || text(p.description))
+      && typeof p.planned === 'boolean' && (p.qty_per_robot == null || count(p.qty_per_robot))
+      && list(p.robots, r => text(r.code) && count(r.made) && count(r.installed)))
+}
+
+export function buildRead(previous, data) {
+  if (data?.ok === false) return { failed: true }
+  if (!previous?.season && data?.ok && data.season === null) return { data }
+  const newerSeason = data?.season?.year > previous?.season?.year
+  const older = previous?.season && !newerSeason && (data?.season?.year < previous.season.year
+    || (Number.isFinite(Date.parse(previous.source_revision)) && !(Date.parse(data?.source_revision) >= Date.parse(previous.source_revision))))
+  if (!older && usable(data)) return { data }
+  return previous?.season ? { data: previous, stale: true } : { failed: true }
+}
+
+export function sourceAge(revision, now = Date.now()) {
+  const elapsed = now - Date.parse(revision)
+  if (!(elapsed >= 0)) return 'age unknown'
+  for (const [unit, size] of [['day', 86400000], ['hour', 3600000], ['minute', 60000]]) {
+    const n = Math.floor(elapsed / size)
+    if (n) return n + ' ' + unit + (n === 1 ? '' : 's') + ' ago'
+  }
+  return 'less than a minute ago'
+}

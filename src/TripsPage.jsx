@@ -1,3 +1,4 @@
+import ReadAge from './ReadAge'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { supabase } from './supabase'
@@ -23,7 +24,7 @@ function useTripList() {
     supabase.rpc('hub_member_events').then(({ data, error }) => {
       if (!live) return
       if (error) setState({ status: isSchemaMissing(error) ? 'missing' : 'error', events: [] })
-      else setState({ status: 'ready', events: data ?? [] })
+      else setState({ status: 'ready', readAt: Date.now(), events: data ?? [] })
     })
     return () => { live = false }
   }, [])
@@ -52,11 +53,11 @@ function NewTrip() {
 }
 
 function TripList({ isStaff }) {
-  const { status, events } = useTripList()
+  const { status, events, readAt } = useTripList()
   return (
     <div className="ehm ehm-page">
       <h1 className="ehm-title">Trips</h1>
-      <p className="eh-hint">Offsite events: who is coming, the carpool board and the food board.{isStaff ? ' Families plan through their emailed link.' : ''}</p>
+      <p className="eh-hint">Offsite events: who is coming, the carpool board and the food board.{isStaff ? ' Families plan through their emailed link.' : ''} {readAt && <ReadAge at={readAt} label="Updated" />}</p>
       {status === 'loading' && <p className="eh-empty">Loading.</p>}
       {status === 'missing' && <p className="eh-empty" data-testid="trips-missing">Trips are not set up yet.</p>}
       {status === 'error' && <p className="eh-note eh-note-bad">Could not load trips.</p>}
@@ -86,7 +87,7 @@ function TripBoard({ id, isStaff }) {
       if (!live) return
       if (error) {
         setState({ status: isSchemaMissing(error) ? 'missing' : error.code === '42501' ? 'denied' : error.code === 'P0002' ? 'gone' : 'error' })
-      } else setState({ status: 'ready', ...data })
+      } else setState({ status: 'ready', ...data, readAt: Date.now() })
     })
     return () => { live = false }
   }, [id])
@@ -100,7 +101,7 @@ function TripBoard({ id, isStaff }) {
     <div className="ehm ehm-page" data-testid="trip-board">
       <p className="eh-kicker"><Link className="eh-link" to="/trips">Trips</Link></p>
       <h1 className="ehm-title">{ev.title}</h1>
-      <p className="eh-hint">{isStaff ? 'Staff view. ' : ''}Plans are made by each family through its emailed link. This board is read-only.</p>
+      <p className="eh-hint">{isStaff ? 'Staff view. ' : ''}Plans are made by each family through its emailed link. This board is read-only. <ReadAge at={state.readAt} label="Updated" /></p>
       {isStaff && <Link className="eh-btn eh-btn-primary" to={`/trips/${id}/manage`}>Open the mentor page</Link>}
       <Seg className="eh-tabs" label="Sections" value={tab} onPick={setTab}
            items={[{ key: 'carpool', label: 'Carpool' }, { key: 'food', label: 'Food' }, { key: 'info', label: 'Event info' }]} />

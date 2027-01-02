@@ -30,3 +30,7 @@ Built by ledger 0045 (no migration) for competition days: the screen on the TV i
 ## Proof
 
 `tests/pit-model.test.js` (every rule, positive and negative), `tests/pit-nexus.test.js` (`statusDetail` and the route's new fields beside the old ones), `tools/e2e/features/pit-display.mjs` on fixture mode at 375, 1152 and 1440, plus 1920x1080 and 1280x720 in TV mode (no scroll, with a positive control), oracles from the fixture's Blue Alliance stand-in and the store. The fixture's Nexus stand-in (`localStorage['fx:nexus']`) now also answers match times 7 minutes apart with the field 6 minutes behind, one announcement and one parts request. `tools/e2e/layout.mjs` lists `.pd-wrap` as full width on purpose.
+
+Future timestamps more than a minute ahead of the display clock report unknown age. A corrected replay under the same match key replaces the original for record and rank.
+
+The pit uses the same result choice as the pick board for scores, record, rankings, field progress and predictions. Its feed age is the timestamp of the source that won. The display retains its existing margin model.

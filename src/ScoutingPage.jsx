@@ -1,3 +1,4 @@
+import ReadAge from './ReadAge'
 import { pagedRead } from './fetchAllRows.js'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -14,6 +15,8 @@ import ScoutTally from './scouting/ScoutTally'
 import PitLocation from './scouting/PitLocation'
 import PitMap from './scouting/PitMap'
 import { importedMapKey } from './scouting/pit-map-model'
+import { useBoardSource } from './scouting/useBoardSource'
+import { feedResults, latestResults } from './scouting/board'
 import { covered, currentMatch, eventTeams as feedTeamSet, scheduleFrom, useEventFeed, useFieldQueue } from './scouting/eventLink'
 import CoveragePanel from './scouting/CoveragePanel'
 import RecoveryPanel from './scouting/RecoveryPanel'
@@ -339,8 +342,10 @@ function EventScouting({ uid, eventId, staff, admin = false, offlineMemberId }) 
   }, [serverRecords, options])
   // The Blue Alliance event this competition is, found by its dates (ledger 0035):
   // the schedule, the team list and results with no import and no typed key.
-  const linked = useEventFeed(data.event, importedMapKey(serverRecords) || '')
-  const schedule = useMemo(() => scheduleFrom(linked.feed), [linked.feed])
+  const boardSource = useBoardSource(eventId, 5 * 60000)
+  const linked = useEventFeed(data.event, boardSource?.settings?.event_key || importedMapKey(serverRecords) || '')
+  const results = useMemo(() => latestResults(feedResults(linked.feed, linked.key), boardSource?.matches), [linked.feed, linked.key, boardSource])
+  const schedule = useMemo(() => scheduleFrom(results), [results])
   const fieldQueue = useFieldQueue(linked.key, data.event)
   const feedTeams = useMemo(() => [...feedTeamSet(linked.feed)].sort((a, b) => a - b), [linked.feed])
   const feedNames = useMemo(() => new Map((linked.feed?.teams ?? []).map(t => [Number(t.team_number), t.payload?.name ?? ''])), [linked.feed])
@@ -419,7 +424,7 @@ function EventScouting({ uid, eventId, staff, admin = false, offlineMemberId }) 
     <Link className="sc-back" to="/scouting">← Events</Link>
     <header className="sc-head"><div><span className="sc-eyebrow">Techmen scouting</span><h1>{data.event?.title || 'Event scouting'}</h1><p>{data.event?.location || 'Observe. Compare. Decide.'}</p></div><div className="sc-head-actions"><div className="sc-quicklinks"><Link className="sc-link" to={`/meet/${eventId}`} data-meet-link>Meet a team at this event →</Link><Link className="sc-link" to={`/pit/${eventId}`} data-pit-link>Pit display for the TV →</Link><Link className="sc-link" to={`/strategy/${eventId}`} data-strategy-link>Match strategy →</Link></div><button className="sc-primary" disabled={!store || !data.event} onClick={() => openForm('observation')}>New observation</button></div></header>
     <div className="sc-status-row"><span className="sc-status"><i className={online ? '' : 'sc-offline-dot'} />{online && !data.offline ? 'Connected' : 'Offline copy'}{data.cachedAt ? ` · updated ${when(data.cachedAt)}` : ''}</span><span className="sc-status">{pending.length ? `${pending.length} waiting to sync` : 'All saved work synced'}</span><button disabled={busy || !online || !store} onClick={sync}>Sync now</button><button disabled={busy || !online || !store} onClick={() => refresh().catch(e => setError(errorText(e)))}>Refresh</button></div>
-    <EventLinkStrip linked={linked} schedule={schedule} records={records} eventId={eventId} queue={fieldQueue} />
+    <EventLinkStrip results={results} linked={linked} schedule={schedule} records={records} eventId={eventId} queue={fieldQueue} />
     {error && <p role="alert" className="sc-error">{error}</p>}
     {notice && <div className="sc-notice" role="status"><span>{notice}</span><button aria-label="Dismiss save notice" onClick={() => setNotice('')}>Dismiss</button></div>}
     {data.offline && <p className="sc-help">Using the last successful download. New data stays on this device until you reconnect. Keep this browser's data until everything has synced.</p>}
@@ -545,7 +550,7 @@ function ManageEvent({ store, uid, confirmedRecords, records, onSaveBatch, event
 // What The Blue Alliance link gives this page (ledger 0035), in one line:
 // which event, how far quals are, and how many robots in the next match
 // still have no scout.
-function EventLinkStrip({ linked, schedule, records, eventId, queue }) {
+function EventLinkStrip({ results, linked, schedule, records, eventId, queue }) {
   if (!linked.key) return linked.error ? <p className="sc-help sc-link-strip" data-event-link="none">Schedule not linked: {linked.error}</p> : null
   // With the field queue the strip names the match on the field, as the Now panel does.
   const live = liveField(schedule, queue)
@@ -554,6 +559,9 @@ function EventLinkStrip({ linked, schedule, records, eventId, queue }) {
   const played = schedule.filter(m => m.played).length
   return <p className="sc-help sc-link-strip" data-event-link={linked.key}>
     <span>The Blue Alliance: <strong>{linked.feed?.title?.replace(/\s*\(\d{4}\)$/, '') || linked.key}</strong>{linked.auto ? ' (found by date)' : ''}</span>
+    {results && <ReadAge label="Schedule" at={results.fetched_at} />}
+    {queue && <ReadAge label="Queue" at={queue.asOf} />}
+    {linked.error && <span>Schedule refresh failed.</span>}
     {schedule.length ? <span>{played} of {schedule.length} quals played</span> : <span>{linked.feed ? 'Schedule not posted yet' : 'Loading schedule…'}</span>}
     {next && (!next.played || live.via === 'nexus') && <span data-next-coverage>{live.via === 'nexus' ? 'On the field' : 'Next'}: {matchLabel(next.key)}, {open} of 6 robots need a scout</span>}
     <Link className="sc-linkbtn" to={`/scouting/${eventId}/board`}>Pick board →</Link>
