@@ -182,9 +182,12 @@ async function signal() {
   await schedule.waitForTimeout(160)
   eq('ride preserved', await schedule.locator('.ms-ride').count(), 1)
   eq('ride warning', await schedule.locator('.ms-error').count(), 1)
+  // One dropped poll must not take Now and Next away; a part never read must.
+  eq('next kept after a dropped poll', await schedule.locator('[data-now-next]').count(), 1)
   await mount('schedule', f, routes.schedule, 'role_board')
   await schedule.waitForFunction(() => document.querySelector('.ms-ride,.ms-error'))
   eq('station failure acknowledged', await schedule.locator('.ms-error').count(), 1)
+  eq('no next step without stations', await schedule.locator('[data-now-next]').count(), 0)
   for (const name of ['schedule', 'calendar']) {
     const page = pages[name]
     await page.evaluate(() => {

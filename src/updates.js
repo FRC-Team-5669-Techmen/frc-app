@@ -9,6 +9,12 @@
 // route (tests/updates.test.js checks it against App.jsx).
 
 export const UPDATES = Object.freeze([
+  { date: '2027-01-02', title: 'Ready for build season and competition', items: [
+    'Robot calculators warn you when a mechanism is too slow or the battery is too low for the move you typed.',
+    'Build season shows how old its robot data is, and weeks change at midnight in Los Angeles.',
+    'On a weak signal, My schedule, Pit display, Match strategy and the carpool page keep the last good copy and show its age.',
+    'Scouting counts a replayed match once. A climb nobody recorded is left out, not counted as zero.',
+  ] },
   { date: '2027-01-01', title: 'Schedule and joining', items: [
     'If the schedule cannot load, Home and Schedule say so. They no longer show "no events" or a closed shop.',
     'New here? Once a mentor approves your request, the app lets you in by itself. No reload.',

@@ -69,8 +69,11 @@ export default function MySchedulePage({ session }) {
     setError(failed.length ? 'Could not refresh ' + failed.join(', ') + '. Some information may be missing or out of date.' : '')
     setData(previous => {
       const prev = previous?.eventId === comp.id ? previous : null
+      // Only a part that has never been read leaves a hole. A dropped poll keeps the earlier
+      // copy, so Now and Next stay up, with the message above and the age of the read below.
+      const missing = failed.filter(part => !prev || prev.missing.includes(part))
       return {
-        eventId: comp.id, incomplete: !!failed.length,
+        eventId: comp.id, missing, incomplete: !!missing.length, stale: !!failed.length,
         events: events.error ? prev?.events ?? [] : events.data ?? [],
         shifts: board.error ? prev?.shifts ?? [] : board.data ? boardView(board.data, uid).myShifts : [],
         rides: rides.error && !ridesMissing ? prev?.rides ?? [] : rides.data ?? [],
@@ -134,6 +137,6 @@ export default function MySchedulePage({ session }) {
       {!data?.incomplete && !day.items.length && <li className="ms-empty">Nothing on this day.</li>}
     </ol>}
     {data?.ridesMissing && <p className="ms-help">Rides show here once the update reaches the server.</p>}
-    <p className="ms-help ms-foot"><Link to={`/roles/${comp.id}`}>Role board</Link> · <Link to="/trips">Carpool</Link> · <Link to="/schedule">Team calendar</Link>{data?.loadedAt && <> · <ReadAge at={data.loadedAt} label={data.incomplete ? "Last complete read" : "Updated"} /></>}</p>
+    <p className="ms-help ms-foot"><Link to={`/roles/${comp.id}`}>Role board</Link> · <Link to="/trips">Carpool</Link> · <Link to="/schedule">Team calendar</Link>{data?.loadedAt && <> · <ReadAge at={data.loadedAt} label={data.stale ? "Last complete read" : "Updated"} /></>}</p>
   </main>
 }

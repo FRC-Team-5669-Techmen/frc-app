@@ -341,7 +341,7 @@ function EventScouting({ uid, eventId, staff, admin = false, offlineMemberId }) 
   }, [serverRecords, options])
   // The Blue Alliance event this competition is, found by its dates (ledger 0035):
   // the schedule, the team list and results with no import and no typed key.
-  const boardSource = useBoardSource(eventId)
+  const boardSource = useBoardSource(eventId, 5 * 60000)
   const linked = useEventFeed(data.event, boardSource?.settings?.event_key || importedMapKey(serverRecords) || '')
   const results = useMemo(() => latestResults(feedResults(linked.feed, linked.key), boardSource?.matches), [linked.feed, linked.key, boardSource])
   const schedule = useMemo(() => scheduleFrom(results), [results])

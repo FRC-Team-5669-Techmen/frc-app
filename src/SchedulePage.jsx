@@ -327,7 +327,7 @@ export default function SchedulePage({ session, hasRole }) {
   }
 
   if (events === null) {
-    if (readError) return <div className="sch-wrap"><h1 className="sch-title">Schedule</h1><p className="sch-error" role="alert">{readError}</p><button onClick={load}>Try again</button></div>
+    if (readError) return <div className="sch-wrap"><h1 className="sch-title">Schedule</h1><p className="sch-error" role="alert">{readError}</p><button className="sch-rsvp-btn sch-retry" onClick={load}>Try again</button></div>
     return <div className="sch-wrap sch-loading"><div className="sch-spinner" /></div>
   }
 
@@ -525,7 +525,7 @@ export default function SchedulePage({ session, hasRole }) {
         )}
 
         <small><ReadAge at={readAt} label="Updated" /></small>
-        {readError && <p className="sch-error" role="alert">{readError} <button onClick={load}>Try again</button></p>}
+        {readError && <p className="sch-error" role="alert">{readError} <button className="sch-rsvp-btn sch-retry" onClick={load}>Try again</button></p>}
         {error && <p className="sch-error" onClick={() => setError('')}>{error}</p>}
 
         {confirmDel && (
