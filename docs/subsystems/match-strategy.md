@@ -57,3 +57,9 @@ Mr. Pina's ask: a match strategy board that lets us plan like the best Californi
 - Live opponent tendencies by phase (where each robot scores from) on the field: the scouting records do not carry positions yet.
 - Playoff alliance plans (playoff matches list and open, but carry no flag).
 - Real-device validation on iPhone and Android, and in a real queue.
+
+Before the first team rating, predicted scores, win odds, projection and flags are unavailable. A team with no rating still uses the event average once there is a sample.
+
+Strategy and Drive team view show the ages of the feed, scouting snapshot and plans separately. Saving a single local edit does not advance the shared snapshot's age.
+
+`useBoardSource` checks the shared event key and results every visible minute and on return. The weekend runner calculates the drive forecast separately from the pit model, including the event-average fallback and bounded win chance.

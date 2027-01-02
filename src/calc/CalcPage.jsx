@@ -80,7 +80,7 @@ const Layout = ({ inputs, children }) => (
 const Stats = ({ children }) => <div className="cx-stats">{children}</div>
 const common = (values, data) => ({ motor: values.m, foc: values.foc && hasFoc(values.m), data, voltage: values.v, currentLimit: values.lim, efficiency: values.eff, motors: values.n })
 const ratioPresets = (list) => list.map((r) => ({ label: `${r}:1`, value: r }))
-const Volts = ({ values, set }) => <Slider label="Battery voltage" k="v" value={values.v} onChange={(v) => set('v', v)} min={6} max={13} step={0.1} digits={1} hint="12 V is a fresh battery under light load. Try 10.5 V for late in a match." />
+const Volts = ({ values, set, tool }) => <Slider label="Battery voltage" k="v" value={values.v} onChange={(v) => set('v', v)} min={toolById(tool).fields.v.min} max={13} step={0.1} digits={1} hint="12 V is a fresh battery under light load. Try 10.5 V for late in a match." />
 const Limit = ({ values, set, hint }) => <Slider label="Stator current limit (0 = none)" k="lim" value={values.lim} onChange={(v) => set('lim', v)} min={0} max={200} step={5} digits={0} hint={hint} />
 const Eff = ({ values, set, assumed }) => <Slider label="Efficiency" k="eff" value={values.eff} onChange={(v) => set('eff', v)} min={0.5} max={1} step={0.01} digits={2} assumed={assumed.eff} hint="About 0.95 per gear or belt stage (JVN)." />
 
@@ -97,7 +97,7 @@ function MotorsTool({ values, set, units, data }) {
       <div className="cx-field" data-field="foc"><span className="cx-label">Commutation</span>
         <Segmented label="Commutation" value={values.foc ? 'foc' : 'trap'} onChange={(v) => set('foc', v === 'foc')} options={[{ value: 'trap', label: 'Standard' }, { value: 'foc', label: 'FOC where it exists' }]} />
       </div>
-      <Volts values={values} set={set} />
+      <Volts tool="motors" values={values} set={set} />
       <p className="cx-hint">{motorById(values.m).note}</p>
     </>}>
       <Chart title="Torque against speed" testid="motor-torque" xLabel="Motor speed (RPM)" yLabel={`Torque (${units === 'imperial' ? 'in·lbf' : 'N·m'})`}
@@ -133,13 +133,13 @@ function DriveTool({ values, set, units, data, assumed }) {
   return (
     <Layout inputs={<>
       <MotorPicker values={values} set={set} countMax={8} />
-      <Slider label="Gear ratio (motor turns per wheel turn)" k="g" value={values.g} onChange={(v) => set('g', v)} min={3} max={15} step={0.01} digits={3} presets={ratioPresets([5.36, 6.12, 6.75, 7.03125, 8.14])} hint="Common swerve ratios. Ours is 7.03125." />
+      <Slider label="Gear ratio (motor turns per wheel turn)" k="g" value={values.g} onChange={(v) => set('g', v)} min={3} max={15} step={0.01} digits={5} presets={ratioPresets([5.36, 6.12, 6.75, 7.03125, 8.14])} hint="Common swerve ratios. Ours is 7.03125." />
       <Slider label="Wheel diameter" k="wd" value={values.wd} onChange={(v) => set('wd', v)} kind="small" units={units} min={2 * IN} max={6 * IN} presets={[{ label: '3 in', value: 3 * IN }, { label: '4 in', value: 4 * IN }]} hint="Worn tread is smaller: measure it (robot repo, Wheel radius)." />
       <Slider label="Robot mass with bumpers and battery" k="kg" value={values.kg} onChange={(v) => set('kg', v)} kind="mass" units={units} min={20} max={80} step={0.1} />
       <Slider label="Wheel grip (coefficient of friction)" k="mu" value={values.mu} onChange={(v) => set('mu', v)} min={0.5} max={1.6} step={0.05} digits={2} hint="1.1 is new tread on carpet." />
       <Limit values={values} set={set} hint="Our slip current is 70 A (TunerConstants)." />
       <Eff values={values} set={set} assumed={assumed} />
-      <Volts values={values} set={set} />
+      <Volts tool="drive" values={values} set={set} />
       <Slider label="Sprint distance" k="d" value={values.d} onChange={(v) => set('d', v)} kind="length" units={units} min={1} max={16} step={0.1} />
     </>}>
       <Stats>
@@ -172,7 +172,7 @@ function ArmTool({ values, set, units, data, assumed }) {
       <Slider label="End angle" k="a1" value={values.a1} onChange={(v) => set('a1', v)} kind="angle" units={units} min={-Math.PI / 2} max={Math.PI} step={Math.PI / 180} />
       <Limit values={values} set={set} />
       <Eff values={values} set={set} assumed={assumed} />
-      <Volts values={values} set={set} />
+      <Volts tool="arm" values={values} set={set} />
     </>}>
       <Stats>
         <Stat k="time" label="Time to move" value={r.stalled ? 'Stalls' : `${num(r.time, 2)} s`} tone={r.stalled ? 'fault' : 'gold'} sub={r.stalled ? `stops near ${num(r.stallAngle * deg, 0)}°` : null} />
@@ -203,10 +203,10 @@ function ElevatorTool({ values, set, units, data, assumed }) {
       <Slider label="Travel" k="h" value={values.h} onChange={(v) => set('h', v)} kind="length" units={units} min={0.05} max={2} step={0.01} />
       <Limit values={values} set={set} hint="Our climber runs 40 A stator." />
       <Eff values={values} set={set} assumed={assumed} />
-      <Volts values={values} set={set} />
+      <Volts tool="elevator" values={values} set={set} />
     </>}>
       <Stats>
-        <Stat k="time" label="Time to travel" value={r.stalled ? 'Cannot lift' : `${num(r.time, 2)} s`} tone={r.stalled ? 'fault' : 'gold'} />
+        <Stat k="time" label="Time to travel" value={r.stalled ? 'Cannot lift' : r.time === null ? 'Over 6 s' : `${num(r.time, 2)} s`} tone={r.stalled ? 'fault' : 'gold'} />
         <Stat k="max" label="Most it can lift" value={fmt(r.maxLoad, 'mass', units)} tone={canLift ? null : 'fault'} sub={canLift ? `${num((r.maxLoad / values.kg) * 100, 0)} % of the load` : 'below the load'} />
         <Stat k="hold" label="Current to hold" value={`${num(r.holdCurrent, 1)} A`} sub="per motor" />
         <Stat k="free" label="Top speed" value={fmt(r.freeSpeed, 'speed', units)} />
@@ -238,7 +238,7 @@ function FlywheelTool({ values, set, units, data, assumed }) {
       <Limit values={values} set={set} />
       <Slider label="Measured kV (V per motor rot/s, 0 = skip)" k="kv" value={values.kv} onChange={(v) => set('kv', v)} min={0} max={0.5} step={0.005} digits={3} hint="Ours: 0.15 (Shot Map Day, Oct 26)." />
       <Slider label="Measured kS (V)" k="ks" value={values.ks} onChange={(v) => set('ks', v)} min={0} max={1} step={0.01} digits={2} />
-      <Volts values={values} set={set} />
+      <Volts tool="flywheel" values={values} set={set} />
     </>}>
       <Stats>
         <Stat k="spin" label="Spin-up" value={r.spinUpTime === null ? 'Never' : `${num(r.spinUpTime, 2)} s`} tone={r.spinUpTime === null ? 'fault' : 'gold'} sub="from rest to ready" />
@@ -246,6 +246,7 @@ function FlywheelTool({ values, set, units, data, assumed }) {
         <Stat k="dip" label="Dip per ball" value={`${num(r.dropRpm, 0)} RPM`} sub={`recovers in ${r.recoveryTime === null ? 'never' : `${num(r.recoveryTime, 2)} s`}`} />
         <Stat k="rate" label="Balls per second" value={r.recoveryTime === 0 || r.shotsPerSecond > 15 ? 'Feed limited' : num(r.shotsPerSecond, 1)} sub={r.recoveryTime === 0 || r.shotsPerSecond > 15 ? 'the wheel recovers faster than balls can arrive' : 'if each must be back in the band'} />
       </Stats>
+      {values.rpm > r.target + 1e-6 && <p className="cx-note cx-note-warn" data-note="free">The model caps the requested {values.rpm} RPM at {num(r.target, 0)} RPM just below free speed. All shot estimates use that lower speed.</p>}
       {r.measuredTopRpm !== null && <p className={`cx-note${r.measuredTopRpm < values.rpm ? ' cx-note-warn' : ''}`} data-note="kv">With kV {num(values.kv, 3)} and kS {num(values.ks, 2)}, {num(values.v, 1)} V holds about {num(r.measuredTopRpm, 0)} RPM at the wheel{r.measuredTopRpm < values.rpm ? ': below the target, so the robot will never reach it.' : '.'}</p>}
       <Chart title="Spin-up, shot and recovery" testid="flywheel-rpm" xLabel="Time (s)" yLabel="Wheel speed (RPM)"
         series={[{ name: 'Spin-up', color: C1, points: r.spinPoints.map((p) => [p.t, p.rpm]) }, { name: 'After one ball', color: C2, points: rec }]}
@@ -270,7 +271,7 @@ function RollerTool({ values, set, units, data, assumed }) {
       <Slider label="Drivetrain top speed" k="ds" value={values.ds} onChange={(v) => set('ds', v)} kind="speed" units={units} min={1} max={6} step={0.01} hint="Ours: 4.39 m/s. Use the Drive tab for yours." />
       <Limit values={values} set={set} hint="Our roller runs 60 A stator." />
       <Eff values={values} set={set} assumed={assumed} />
-      <Volts values={values} set={set} />
+      <Volts tool="roller" values={values} set={set} />
     </>}>
       <Stats>
         <Stat k="surface" label="Roller surface speed" value={fmt(r.freeSurface, 'speed', units)} sub={`${num(r.rollerRpm, 0)} RPM`} tone="gold" />
@@ -295,7 +296,7 @@ function BeltTool({ values, set }) {
     <Layout inputs={<>
       <Pick label="Belt or chain" k="bt" value={values.bt} onChange={(v) => set('bt', v)} options={BELTS.map((x) => ({ value: x.id, label: x.label }))} />
       {teeth('t1', 'Driving pulley or sprocket teeth')}{teeth('t2', 'Driven pulley or sprocket teeth')}
-      <Slider label={`Loop length (${word})`} k="lp" value={values.lp} onChange={(v) => set('lp', Math.round(v))} min={20} max={300} step={b.kind === 'chain' ? 2 : 1} digits={0} />
+      <Slider label={`Loop length (${word})`} k="lp" value={values.lp} onChange={(v) => set('lp', Math.round(v))} min={10} max={600} step={b.kind === 'chain' ? 2 : 1} digits={0} />
       <Slider label="Center distance you want (in)" k="cc" value={values.cc} onChange={(v) => set('cc', v)} min={0.5} max={30} step={0.01} digits={3} />
       <hr className="cx-rule" />
       <Pick label="Gear pitch" k="dp" value={values.dp} onChange={(v) => set('dp', v)} options={[{ value: '20', label: '20 DP' }, { value: '32', label: '32 DP' }]} />
@@ -309,7 +310,7 @@ function BeltTool({ values, set }) {
       </Stats>
       <BeltDrawing r1={r1} r2={r2} c={c} label={b.label} />
       <div className="cx-table-wrap"><table className="cx-table" data-table="loops">
-        <caption>Loops nearest {num(values.cc, 3)} in (exact fit {num(near.exact, 1)} {word})</caption>
+        <caption>Loops nearest {num(values.cc, 3)} in ({near.exact === null ? 'too close for clearance' : `exact fit ${num(near.exact, 1)} ${word}`})</caption>
         <thead><tr><th scope="col">Loop</th><th scope="col">Center</th><th scope="col">Off by</th><th scope="col" /></tr></thead>
         <tbody>{near.options.map((o) => (
           <tr key={o.loop}><td>{o.loop} {word}</td><td>{num(o.center, 3)} in</td><td>{o.off >= 0 ? '+' : ''}{num(o.off, 3)} in</td>

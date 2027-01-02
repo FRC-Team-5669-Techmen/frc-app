@@ -7994,9 +7994,8 @@ export default {
    "writes": false,
    "gates": [],
    "called_from": [
-    "src/PitDisplayPage.jsx",
     "src/scouting/PickBoard.jsx",
-    "src/strategy/useStrategyData.js"
+    "src/scouting/useBoardSource.js"
    ],
    "describe": "Read an event's shared pick board (Must pick / Avoid marks, the live alliance selection, match results). (A read.)",
    "level": "read"

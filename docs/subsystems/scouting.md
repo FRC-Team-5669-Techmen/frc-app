@@ -185,3 +185,11 @@ The Teams table already sorted every column before this job. The November deskto
 ## Matches per scout (codex-frc-ops-nov8)
 
 Manage event includes Matches per scout for existing scouting managers, including event leads and capability holders. It consumes the manager-gated roster and the confirmed server snapshot already loaded by the page, adding no read API. `scoutTally` scopes by event, excludes local/pending, external and unverified-video observations, and counts canonical distinct matches per scout. Robot and super matches have separate columns; three super robot notes count as one match. Eligible scouts with no work remain visible. Active assignments without a matching confirmed scout/team/match/role are highlighted and listed; a super assignment requires every assigned robot. Cancelled assignments are excluded. Upcoming unsubmitted assignments are labeled as possible upcoming work, not a claim that the scout missed a played match. Pure tests include permissive exclusion mutations; the real-page fixture spec measures the lead view and ordinary-scout exclusion.
+
+## Weekend result checks
+
+The feed and board count one result per key with two posted scores. When a schedule repeats a key, the last copy wins. A newer pull with the same number of complete scores can correct an old result. A missing per-robot tower field stays unknown. Climb fractions use only measured climbs. Teams with only total scores still use score OPR when other alliances have breakdowns. See `tests/comp-weekend.test.js`.
+
+Run `node tools/e2e/comp-weekend.mjs` for a generated weekend on fixture mode. The event strip dates TBA and Nexus separately. The board dates the shared state, results and confirmed scouting independently. Older feed responses leave the last copy and its timestamp intact.
+
+The saved board source also feeds the match picker, pit and strategy views. A newer correction at equal completion wins. The last occurrence of a repeated key wins on the public event page. Blank endgame cells stay unknown. A team without a rating has no modeled draft odds. The weekend tool checks the full board and each team detail at both day boundaries, then starts a selection and checks the availability percentages.

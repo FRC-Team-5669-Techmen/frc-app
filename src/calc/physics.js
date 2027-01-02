@@ -102,8 +102,7 @@ export function arm(p) {
   const gravity = (th) => p.mass * G * p.length * Math.cos(th)
   const holdTorque = p.mass * G * p.length // worst case, horizontal
   const holdCurrent = holdTorque / (p.motors * p.ratio * eff * m.kT) + m.freeCurrent
-  const limit = p.currentLimit > 0 ? p.currentLimit : m.stallCurrent
-  const maxLoadTorque = p.motors * p.ratio * eff * m.kT * (limit - m.freeCurrent)
+  const maxLoadTorque = p.motors * p.ratio * eff * motorAt(m, 0, p.voltage, p.currentLimit).torque
   const dir = Math.sign(p.end - p.start) || 1
   let th = p.start, w = 0, t = 0, peakI = 0, done = null
   const pts = []
@@ -115,7 +114,13 @@ export function arm(p) {
     peakI = Math.max(peakI, Math.abs(current))
     if (pts.length === 0 || t - pts[pts.length - 1].t >= 0.02 - 1e-9) pts.push({ t, angle: th, speed: w, current: Math.abs(current) })
     if ((dir > 0 && th >= p.end) || (dir < 0 && th <= p.end)) { done = t; break }
-    w += (tq / J) * DT
+    // At high reduction the mechanical time constant can be shorter than
+    // one step. Stop at torque balance instead of jumping through it.
+    const load = gravity(th) / (p.motors * p.ratio * eff * m.kT)
+    const balance = load + Math.sign(load) * m.freeCurrent
+    const speed = m.kV * (dir * p.voltage - balance * m.R) / p.ratio
+    const next = w + (tq / J) * DT
+    w = (!p.currentLimit || Math.abs(balance) <= p.currentLimit) && (next - speed) * (w - speed) < 0 ? speed : next
     th += w * DT
     if ((th - p.start) * dir < -0.05) break // falling backwards: the motors cannot hold it
     t += DT
@@ -133,9 +138,9 @@ export function elevator(p) {
   const k = p.stages ?? 1
   const toForce = (torque) => (p.motors * torque * p.ratio * eff) / (r * k)
   const holdCurrent = (p.mass * G * r * k) / (p.motors * p.ratio * eff * m.kT) + m.freeCurrent
-  const limit = p.currentLimit > 0 ? p.currentLimit : m.stallCurrent
-  const maxLoad = toForce(m.kT * (limit - m.freeCurrent)) / G
+  const maxLoad = toForce(motorAt(m, 0, p.voltage, p.currentLimit).torque) / G
   const freeSpeed = (freeSpeedAt(m, p.voltage) / p.ratio) * r * k
+  const loaded = Math.max(0, m.kV * (p.voltage - holdCurrent * m.R) * r * k / p.ratio)
   let x = 0, v = 0, t = 0, peakI = 0, done = null
   const pts = []
   const tMax = p.tMax ?? 5
@@ -147,11 +152,11 @@ export function elevator(p) {
     if (pts.length === 0 || t - pts[pts.length - 1].t >= 0.02 - 1e-9) pts.push({ t, x, v, current })
     if (x >= p.travel) { done = t; break }
     const a = F / p.mass
-    v = Math.max(0, v + a * DT)
+    v = Math.min(loaded, Math.max(0, v + a * DT))
     x += v * DT
     t += DT
   }
-  return { time: done, stalled: done === null, peakCurrent: peakI, holdCurrent, maxLoad, freeSpeed, points: pts, motor: m }
+  return { time: done, stalled: done === null && maxLoad <= p.mass, peakCurrent: peakI, holdCurrent, maxLoad, freeSpeed, points: pts, motor: m }
 }
 
 // ── Flywheel ───────────────────────────────────────────────────────────────
@@ -184,7 +189,7 @@ export function flywheel(p) {
       const { current, torque } = motorAt(m, w * p.ratio, p.voltage, p.currentLimit)
       peakI = Math.max(peakI, current)
       if (pts.length === 0 || t - pts[pts.length - 1].t >= 0.02 - 1e-9) pts.push({ t, rpm: w / RPM, current })
-      w += ((p.motors * torque * p.ratio * eff) / p.inertia) * DT
+      w = Math.min(wheelFree, w + ((p.motors * torque * p.ratio * eff) / p.inertia) * DT)
       t += DT
     }
     pts.push({ t, rpm: w / RPM, current: motorAt(m, w * p.ratio, p.voltage, p.currentLimit).current })
@@ -209,7 +214,6 @@ export function roller(p) {
   const m = motorModel(p.motor, p)
   const r = p.rollerDiameter / 2
   const freeSurface = (freeSpeedAt(m, p.voltage) / p.ratio) * r
-  const limit = p.currentLimit > 0 ? p.currentLimit : m.stallCurrent
-  const jamTorque = p.motors * p.ratio * (p.efficiency ?? 1) * m.kT * (Math.min(limit, p.voltage / m.R) - m.freeCurrent)
+  const jamTorque = p.motors * p.ratio * (p.efficiency ?? 1) * motorAt(m, 0, p.voltage, p.currentLimit).torque
   return { freeSurface, ratioToDrive: p.driveSpeed > 0 ? freeSurface / p.driveSpeed : null, jamTorque, jamForce: jamTorque / r, rollerRpm: freeSpeedAt(m, p.voltage) / p.ratio / RPM, motor: m }
 }
