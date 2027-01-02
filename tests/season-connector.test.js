@@ -41,3 +41,23 @@ test('a capped rating RPC still returns the last score', async () => {
   const rows = Array.from({ length: 1200 }, (_, id) => ({ id }))
   expect((await capped(rows).rpc(session, 'driver_rating_scores', {})).data.at(-1)).toEqual({ id: 1199 })
 })
+
+test('local connector harness respects complete selections as well as previews', async () => {
+  const { default: pg } = await import('pg')
+  const { localBackend } = await import('../tools/connector/harness/local-backend.mjs')
+  const rows = db.drive_sessions
+  const pool = vi.spyOn(pg.Pool.prototype, 'connect').mockResolvedValue({
+    release() {},
+    async query(sql) {
+      const limit = /limit (\d+)/i.exec(sql)
+      return { rows: limit ? rows.slice(0, Number(limit[1])) : rows }
+    },
+  })
+  try {
+    const local = await localBackend()
+    const user = { user: { id: rows[0].member_id } }
+    const spec = { table: 'drive_sessions', columns: ['id'] }
+    expect((await local.select(user, { ...spec, limit: 10 })).data).toHaveLength(10)
+    expect((await local.select(user, { ...spec, complete: true })).data).toHaveLength(1200)
+  } finally { pool.mockRestore() }
+})

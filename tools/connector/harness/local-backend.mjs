@@ -93,6 +93,8 @@ export async function localBackend() {
       })
     },
     async select(session, spec) {
+      // Direct PostgreSQL has no REST cap. Honor the connector's full-list flag.
+      if (spec.complete) spec = { ...spec, limit: 'all' }
       return asUser(session.user.id, async (c) => {
         const where = []
         const params = []
