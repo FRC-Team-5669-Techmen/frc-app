@@ -28,12 +28,12 @@ begin
  select * into x from t68_fx;
  -- Close everyone else's sessions first, so the count below is only this fixture's.
  perform public.auto_close_open_checkins();
- -- a: 30 hours ago, sign-out waiting. b: 3 days ago, nothing waiting. c: open 1 hour (today, before any cutoff or 12 hours). d: closed normally.
+ -- a: 30 hours ago, sign-out waiting. b: 3 days ago, nothing waiting. c: signed in just now, so the 22:00 cutoff can never fall inside it (an hour ago failed every night from 10 to 11 PM). d: closed normally.
  insert into public.attendance_events(user_id,type,method,category,event_time) values(x.a,'in','nfc','build',now()-interval '30 hours') returning id into a_in;
  asked := now()-interval '29 hours';
  insert into public.signout_requests(member_id,in_event_id,note,cleanup_confirmed,location,requested_at) values(x.a,a_in,'Wired the panel',true,'shop',asked);
  insert into public.attendance_events(user_id,type,method,category,event_time) values(x.b,'in','nfc','build',now()-interval '3 days') returning id into b_in;
- insert into public.attendance_events(user_id,type,method,category,event_time) values(x.c,'in','nfc','volunteer',now()-interval '1 hour') returning id into c_in;
+ insert into public.attendance_events(user_id,type,method,category,event_time) values(x.c,'in','nfc','volunteer',now()) returning id into c_in;
  insert into public.attendance_events(user_id,type,method,category,event_time,note) values(x.d,'in','nfc','build',now()-interval '30 hours',null),(x.d,'out','nfc','build',now()-interval '27 hours','Done');
  n := public.auto_close_open_checkins();
  perform pg_temp.rec(1,'the nightly run closes exactly the two sessions that are over',n=2,n::text);
