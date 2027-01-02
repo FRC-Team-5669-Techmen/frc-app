@@ -2,7 +2,7 @@
 title: "A full season on a phone"
 date: 2027-01-02
 branches: [codex/season-full]
-commits: [cf49cd2, a7acb0c, 4e166e5, d72b1ca, 3d1d91e, 9658ff3, 48ac50c, 50790c6]
+commits: [cf49cd2, a7acb0c, 4e166e5, d72b1ca, 3d1d91e, 9658ff3, 48ac50c, 50790c6, 93ca347]
 migrations: []
 subsystems: ["Hours", "Standing", "Scouting", "Connector", "Scheduling", "Parent dashboard", "Fixture mode", "Tooling"]
 ---
@@ -18,6 +18,7 @@ subsystems: ["Hours", "Standing", "Scouting", "Connector", "Scheduling", "Parent
 | Jobs lost 200 tasks and their claims. Large lists could also lose a deadline, calendar event, RSVP or reminder. Undo could omit the last feedback reports. | Row 1,001, calendar feed, weekly count, push and feedback batches | 4e166e5, 3d1d91e, 9658ff3 |
 | After a dropped read, students could see no jobs, competitions, matches or results. Profile and Standing printed a network exception. | Route state checks | d72b1ca, 3d1d91e |
 | At double text the account menu ran off desktop. Parents had an unnamed selector and three fields that invited phone zoom. Some controls were too small, counts faint, spinners silent and focused fields partly covered. | Keyboard, accessibility tree, geometry and background samples | d72b1ca, 3d1d91e |
+| During this repair, wrapping the header hid Search behind Home in desktop training. Letting the header grow restored access. | Guided tour, 243/243 checks at three widths | 93ca347 |
 | The fixture denied volunteer letter progress even with 28 hours. | Standing card | 4e166e5 |
 
 ## Season and checks
@@ -58,7 +59,7 @@ create index sf_mtg on public.events (public._la_date(starts_at))
 
 ### One hand
 
-`node tools/e2e/season-phone.mjs` covered 78 nondevelopment routes for student, lead, mentor, admin and parent, both themes, normal and doubled text. Counts include redirects, repeated controls and disabled text. Contrast uses rendered backgrounds with text hidden.
+`node tools/e2e/season-phone.mjs` covered 78 nondevelopment routes for student, lead, mentor, admin and parent, both themes, normal and doubled text. Counts from before the final header adjustment include redirects, repeated controls and disabled text. The header recheck covered 96 views. Contrast uses rendered backgrounds with text hidden.
 
 | Width | Views | Named controls | Boxes below 44 px | Samples below 4.5 | Overflow at 200% |
 |---|---:|---:|---:|---:|---:|
