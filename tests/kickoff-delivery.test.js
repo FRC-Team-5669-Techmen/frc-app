@@ -153,3 +153,16 @@ test('the calendar includes the 1,001st event and its matching RSVP', async () =
   expect(ics.match(/BEGIN:VEVENT/g)?.length).toBe(1001)
   expect(ics).toContain('UID:trip-1000@')
 })
+
+test('the week count and reminder include the last event beyond a capped page', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-01-08T18:00Z'))
+  const events = Array.from({ length: 1001 }, (_, i) => ({ ...kickoff, id: 'practice-' + i }))
+  const db = store(events), sent = []
+  db.tables.tasks = events.map(e => ({ id: e.id, title: 'Fabrication', status: 'open', due_date: '2027-01-09' }))
+  db.tables.event_signups = events.map(e => ({ member_id: guest.id, event_id: e.id, response: 'going' }))
+  expect((await week(db)).counts).toEqual({ events: 1001, deadlines: 1001 })
+  const handler = await edge('cron-notify', db, sent)
+  await remind(handler)
+  await remind(handler)
+  expect(sent.map(m => m.body)).toEqual(['You have 1001 events in the next 24 hours, starting with Kickoff workshop.'])
+})

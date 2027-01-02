@@ -39,10 +39,18 @@ try {
   const scores = await p.locator('[data-rank]').evaluateAll(els => Object.fromEntries(els.map(el => [el.dataset.member, el.lastElementChild.textContent])))
   equal('signed hours excluding reviews', members.filter((m, i) => scores[m] === expected[i].signed + 'h · FLL ' + expected[i].fll + 'h').length, 60)
   console.log('first signed', scores[members[0]])
+  // A separate signed adjustment changes only this admin fixture.
+  await p.evaluate(member_id => window.__fx.db.hour_adjustments.push({
+    id: 'a0000000-0000-4000-8000-000000000001', member_id, category: 'build', hours: -2, created_at: '2027-04-13T20:00:00Z',
+  }), members[1])
   await visit(p, '/roster', '.roster-member-head')
   await p.locator('.roster-member-name').filter({ hasText: /^Fixture student 1$/ }).first().click()
   await p.waitForFunction(() => [...document.querySelectorAll('.roster-detail-value')].some(e => /\dh/.test(e.textContent)))
   equal('roster hours', await p.locator('.roster-detail-value').filter({ hasText: /^\d+h$/ }).first().textContent(), '216h')
+  const second = p.locator('.roster-member-name').filter({ hasText: /^Fixture student 2$/ }).first()
+  await second.click()
+  await p.locator('.roster-detail-value').filter({ hasText: /^\d+h$/ }).last().waitFor()
+  equal('roster correction', await p.locator('.roster-detail-value').filter({ hasText: /^\d+h$/ }).last().textContent(), (expected[1].total - 2) + 'h')
   await visit(p, '/verify-hours', '.vh-badge')
   equal('pending entries', await p.locator('.vh-desc').filter({ hasText: /^Service / }).count(), 1080)
   equal('missed durations', await p.locator('.vh-hours').filter({ hasText: /^[23]h$/ }).count(), db.session_reviews.filter(r => r.status === 'pending').length)
@@ -52,6 +60,20 @@ try {
   await visit(p, '/drivers', '.dr-board-wrap')
   await p.waitForTimeout(500)
   equal('truncated reads', await p.evaluate(() => window.capped), [])
+  // A failed second page must never become a partial approval queue.
+  await p.evaluate(() => {
+    const db = window.__fx.supabase, from = db.from
+    db.from = table => {
+      const query = from(table), then = query.then.bind(query)
+      if (table === 'logged_hours') query.then = (yes, no) => query.rangeFrom >= 1000
+        ? Promise.resolve({ data: null, error: { code: '42501', message: 'Refused' } }).then(yes, no)
+        : then(yes, no)
+      return query
+    }
+  })
+  await visit(p, '/verify-hours', 'p[role=alert]:has-text("Pending hours could not load")')
+  equal('pending queue on error', await p.locator('.vh-desc').filter({ hasText: /^Service / }).count(), 0)
+  await p.context().close()
   const s = await open('student')
   await visit(s, '/my-hours', '.mh-stat-value')
   equal('my hours', (await s.locator('.mh-stat-value').allTextContents()).slice(0,2), ['216h', '7h'])
